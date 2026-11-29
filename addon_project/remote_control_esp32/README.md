@@ -208,12 +208,32 @@ Nota: il modem sleep (risparmio energetico WiFi) del telecomando viene spento du
 Parametri del joystick wireless (heartbeat, sessioni, riscoperta, modem sleep): tabella completa in
 [docs/WIRELESS_JOYSTICK.md](docs/WIRELESS_JOYSTICK.md#configurazioni). Se il file manca si usano i default.
 
+## Menu (BOOT + SW)
+
+Il tasto **BOOT** premuto e rilasciato da solo accende/spegne lo schermo (al rilascio). Tenendo premuto
+**BOOT** e premendo **SW** del joystick si apre il menu; con la stessa combinazione si chiude (da qualsiasi
+schermata del menu). Mentre il menu è aperto il joystick non comanda i dispositivi (ricevono il centro).
+
+- joystick a **sinistra / destra**: voce precedente / successiva;
+- **SW**: conferma la voce.
+
+| Voce | Cosa fa |
+| --- | --- |
+| **FILE REMOTE** | riavvia in [modalità SD](#modalità-sd-microsd-come-unità-di-rete-webdav) (come il comando `microsd`); senza microSD mostra un errore |
+| **RICERCA ESP32** | in sviluppo: mostra "WIP" per 10 secondi, poi torna alla schermata normale |
+| **DISPOSITIVI ESP32** | i dispositivi di `espDevices.json`, uno per pagina (sinistra-destra): nome (su due righe se lungo), IP, MAC, stato (OFFLINE / ONLINE / CONNECTED), accoppiato, eventuale errore e il colore (pallino); **SW** torna al menu |
+| **INFO** | i dati del comando `info` su due pagine (DISPOSITIVO / RETE, sinistra-destra per cambiare); **SW** torna al menu |
+| **ESCI** | chiude il menu e torna alla schermata normale (come BOOT + SW) |
+
+Il menu c'è solo in modalità `remote_control` con il joystick abilitato.
+
 ## Modalità SD: microSD come unità di rete (WebDAV)
 
 L'ESP32-C6 non ha USB OTG, quindi non può comparire come chiavetta USB. In alternativa la microSD si
 può aprire da **Esplora risorse via WiFi** (WebDAV):
 
-1. dal monitor seriale scrivi `microsd` o `fileremote` (se la microSD non c'è il comando viene ignorato);
+1. dal monitor seriale scrivi `microsd` o `fileremote` (se la microSD non c'è il comando viene ignorato),
+   oppure dal [menu](#menu-boot--sw) scegli **FILE REMOTE**;
 2. la scheda si riavvia in modalità SD e lo schermo mostra l'indirizzo con il nome del dispositivo,
    es. `http://esp32-remote.local/` (mDNS), più l'IP come riserva e la scritta "Connetti unita' di rete".
    Il nome deriva da `deviceName` di `main_settings.json`: minuscolo, con `_`, spazi e punti sostituiti

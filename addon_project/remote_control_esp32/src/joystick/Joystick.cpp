@@ -33,11 +33,19 @@ void Joystick::updateButton()
 
   if (_swLast == HIGH && sw == LOW && (now - _lastToggleMs) >= BUTTON_LOCKOUT_MS)
   {
-    _buttonMode = !_buttonMode;
     _lastToggleMs = now;
     _pressStartMs = now;
     _pressReleased = false;
-    _longPressFired = false;
+    if (_toggleEnabled)
+    {
+      _buttonMode = !_buttonMode;
+      _longPressFired = false;
+    }
+    else
+    {
+      _pressPending = true;
+      _longPressFired = true; // questa pressione non deve diventare una pressione lunga
+    }
   }
   // rilascio vero (non un rimbalzo subito dopo la pressione): la pressione lunga si interrompe
   if (sw == HIGH && (now - _lastToggleMs) >= BUTTON_LOCKOUT_MS)
@@ -50,6 +58,13 @@ uint32_t Joystick::heldMs() const
   if (_pressReleased || _swLast != LOW)
     return 0;
   return millis() - _pressStartMs;
+}
+
+bool Joystick::takePress()
+{
+  bool pending = _pressPending;
+  _pressPending = false;
+  return pending;
 }
 
 bool Joystick::takeLongPress(uint32_t thresholdMs)

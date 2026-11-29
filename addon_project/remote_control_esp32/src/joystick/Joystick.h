@@ -42,6 +42,12 @@ public:
   // true se la pressione in corso ha gia' fatto scattare la pressione lunga
   bool longPressFired() const { return _longPressFired; }
 
+  // Menu (BOOT + SW): con enabled = false le pressioni di SW non alternano la modalita' BUTTON e non fanno
+  // scattare la pressione lunga: vengono solo segnalate da takePress()
+  void setToggleEnabled(bool enabled) { _toggleEnabled = enabled; }
+  // true UNA volta per ogni pressione di SW avvenuta con il toggle disattivato
+  bool takePress();
+
   // Converte una direzione base nella sua variante *_BUTTON (CENTER -> CENTER_BUTTON, ...).
   static J_DIRECTION toButtonDirection(J_DIRECTION base);
 
@@ -60,6 +66,9 @@ private:
   uint32_t _pressStartMs = 0;  // millis() del fronte di pressione accettato
   bool _pressReleased = true;  // SW rilasciato dopo l'ultima pressione (rimbalzi esclusi)
   bool _longPressFired = false;
+
+  bool _toggleEnabled = true;
+  bool _pressPending = false; // pressione con il toggle disattivato, non ancora letta da takePress()
 
   J_DIRECTION _lastDirection = J_DIRECTION::NONE;
   bool _changed = false;

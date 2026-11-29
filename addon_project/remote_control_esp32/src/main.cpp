@@ -33,6 +33,8 @@
 #include "wireless/WirelessConfig.h"
 #include "apicall/ApiCommandSender.h"
 #include "display/RemoteControlScreen.h"
+#include "system/BootButton.h"
+#include "menu/RemoteMenu.h"
 
 static SettingsModel settings;
 static DEVICE_MODE deviceMode = DEVICE_MODE::REMOTE_CONTROL;
@@ -279,11 +281,16 @@ static void changeCommunicationMode(const String &command, const String &param)
   insertDelayedReboot(1000);
 }
 
+static String communicationModeLabel()
+{
+  return wifiStatus.fallbackToAp ? String("AP_MODE (fallback)") : communicationModeEnumToString(wifiStatus.activeMode);
+}
+
 static void printInfo(const String &command)
 {
   String info = "mode=" + settings.mode +
                 ", deviceName=" + settings.deviceName +
-                ", communicationMode=" + (wifiStatus.fallbackToAp ? String("AP_MODE (fallback)") : communicationModeEnumToString(wifiStatus.activeMode)) +
+                ", communicationMode=" + communicationModeLabel() +
                 ", ssid=" + wifiStatus.ssid +
                 ", ip=" + wifiStatus.ip +
                 (WiFi.status() == WL_CONNECTED
@@ -338,6 +345,81 @@ static void requestSdMode(const String &command)
   bootModeRequestSdMode();
   printCommandSuccess(command, "riavvio in modalita' SD (WebDAV); per uscire: reboot o stacca la corrente");
   insertDelayedReboot(1000);
+}
+
+// Voce INFO del menu (BOOT + SW): gli stessi dati del comando "info", su due pagine
+static std::vector<MenuInfoPage> menuInfoPages()
+{
+  bool connected = WiFi.status() == WL_CONNECTED;
+  MenuInfoPage device{"DISPOSITIVO", {
+                                         {"NOME", settings.deviceName},
+                                         {"MODE", settings.mode},
+                                         {"COMANDI", settings.usesEspNow() ? "ESP-NOW" : "API-CALL"},
+                                         {"COMUNICAZIONE", communicationModeLabel()},
+                                         {"OTA", otaIsEnabled() ? "ON" : "OFF"},
+                                         {"MICRO SD", sdAvailable ? "OK" : "NO"},
+                                     }};
+  MenuInfoPage network{"RETE", {
+                                   {"SSID", wifiStatus.ssid},
+                                   {"IP", wifiStatus.ip},
+                                   {"MASK", connected ? WiFi.subnetMask().toString() : String("")},
+                                   {"GATEWAY", connected ? WiFi.gatewayIP().toString() : String("")},
+                                   {"MAC", connected ? WiFi.macAddress() : String("")},
+                                   {"RSSI", connected ? String(WiFi.RSSI()) + " dBm" : String("")},
+                               }};
+  return {device, network};
+}
+
+// Voce DISPOSITIVI ESP32 del menu: una pagina per dispositivo di espDevices.json, con lo stato attuale
+// (la password non si mostra: solo se c'e')
+static std::vector<MenuInfoPage> menuDevicePages()
+{
+  std::vector<MenuInfoPage> pages;
+  const std::vector<EspDevice> &list = espDevicesList();
+  const std::map<String, EspDeviceState> &states = espDevicesState();
+  for (size_t i = 0; i < list.size(); i++)
+  {
+    const EspDevice &device = list[i];
+    String mac = device.macAdress;
+    mac.toUpperCase();
+    auto it = states.find(mac);
+    String status = "-", paired = "-", note = "";
+    if (it != states.end())
+    {
+      const EspDeviceState &state = it->second;
+      status = espDeviceStatusToString(state.status);
+      if (state.lastCheckMs == 0 && state.status == ESP_DEVICE_STATUS::OFFLINE)
+        status += " (mai controllato)";
+      paired = state.paired ? "SI" : "NO";
+      note = state.error.length() > 0 ? state.error : state.pairError;
+    }
+    MenuInfoPage page;
+    page.title = device.deviceName.length() > 0 ? device.deviceName : "ESP32 " + String(i + 1);
+    page.rows = {
+        {"IP", device.ip},
+        {"MAC", device.macAdress},
+        {"STATO", status},
+        {"ACCOPPIATO", paired},
+        {"NOTE", note},
+        {"COLORE", "", device.color565},
+    };
+    pages.push_back(page);
+  }
+  return pages;
+}
+
+// Voce FILE REMOTE del menu: come il comando "microsd" (riavvio in modalita' SD)
+static bool menuRequestFileRemote(String &error)
+{
+  if (!sdAvailable)
+  {
+    error = "microSD assente";
+    return false;
+  }
+  bootModeRequestSdMode();
+  logInfo("[Menu] riavvio in modalita' SD (WebDAV); per uscire: reboot o stacca la corrente");
+  insertDelayedReboot(1500);
+  return true;
 }
 
 // help: lista dei comandi (esce sempre, anche con debug = false)
@@ -831,6 +913,13 @@ void setup()
   else
     remoteControlScreenSetModeLabel("API-CALL", RGB565_MAGENTA);
 
+  // menu (BOOT + SW) della modalita' remote_control
+  RemoteMenuCallbacks menuCallbacks;
+  menuCallbacks.infoPages = menuInfoPages;
+  menuCallbacks.devicePages = menuDevicePages;
+  menuCallbacks.requestFileRemote = menuRequestFileRemote;
+  remoteMenuBegin(menuCallbacks);
+
   // 6) Task (serial, API/OTA, comandi ritardati, joystick)
   startTasks();
 
@@ -905,24 +994,6 @@ static void serialCableTask(void *pvParameters)
   }
 }
 
-// Tasto BOOT: ogni pressione accende/spegne lo schermo (fronte HIGH->LOW + blocco anti-rimbalzo)
-static const uint32_t SCREEN_BUTTON_LOCKOUT_MS = 250;
-
-static void handleScreenButton()
-{
-  static bool lastPressed = false;
-  static uint32_t lastToggleMs = 0;
-
-  bool pressed = digitalRead(PIN_BOOT_BUTTON) == LOW;
-  if (pressed && !lastPressed && millis() - lastToggleMs > SCREEN_BUTTON_LOCKOUT_MS)
-  {
-    lastToggleMs = millis();
-    displaySetOn(!displayIsOn());
-    logInfo(displayIsOn() ? "[Display] schermo acceso" : "[Display] schermo spento");
-  }
-  lastPressed = pressed;
-}
-
 // Comandi ritardati (reboot,ms / change_communication_mode), riavvio richiesto dall'API e tasto schermo
 static void commandDelayedTask(void *pvParameters)
 {
@@ -930,7 +1001,7 @@ static void commandDelayedTask(void *pvParameters)
   while (true)
   {
     takeExclusiveExecution();
-    handleScreenButton();
+    bootButtonUpdate(); // tasto BOOT: accende / spegne lo schermo al rilascio
     checkDelayedRebootAndExecute();
     if (rebootPending)
     {
@@ -982,6 +1053,39 @@ static void handleLongPress(J_DIRECTION &direction)
     remoteControlScreenSetHold(-1, nullptr);
 }
 
+// Menu aperto (BOOT + SW): il joystick serve solo a scorrere le voci, ai dispositivi non arriva nulla.
+// Ritorna true se il menu si e' chiuso in questo giro.
+static bool runMenuStep()
+{
+  joystick.setToggleEnabled(false); // SW conferma la voce, non alterna la modalita' BUTTON
+  J_DIRECTION menuDirection = joystick.read();
+  bool swPressed = joystick.takePress();
+  if (swPressed && bootButtonHeld())
+  {
+    bootButtonMarkCombo(); // il rilascio di BOOT non deve spegnere lo schermo
+    remoteMenuClose();
+  }
+  else
+    remoteMenuUpdate(menuDirection, swPressed);
+  return !remoteMenuActive();
+}
+
+// BOOT tenuto premuto + SW: apre il menu. I dispositivi devono restare fermi mentre e' aperto, quindi
+// ricevono il centro (nella stessa modalita' BUTTON) se l'ultima direzione inviata era un'altra.
+static void openMenu(J_DIRECTION &direction)
+{
+  bootButtonMarkCombo(); // il rilascio di BOOT non deve spegnere lo schermo
+  J_DIRECTION neutral = joystick.buttonMode() ? J_DIRECTION::CENTER_BUTTON : J_DIRECTION::CENTER;
+  if (direction != neutral)
+  {
+    direction = neutral;
+    sendDirectionToDevices(direction);
+  }
+  remoteControlScreenSetHold(-1, nullptr);
+  remoteMenuOpen();
+  remoteMenuUpdate(J_DIRECTION::NONE, false); // prima schermata del menu subito
+}
+
 // Lettura del joystick e schermo (modalità remote_control)
 static void joystickTask(void *pvParameters)
 {
@@ -989,19 +1093,44 @@ static void joystickTask(void *pvParameters)
   while (true)
   {
     takeExclusiveExecution();
+    bootButtonUpdate(); // stato di BOOT aggiornato prima di guardare la combinazione BOOT + SW
+    // ultima direzione inviata ai dispositivi
+    static J_DIRECTION direction = J_DIRECTION::NONE;
+    // all'uscita dal menu la direzione corrente va reinviata anche se per il joystick non e' "cambiata"
+    static bool resendDirection = false;
     // durante il conto alla rovescia del riavvio lo schermo è di commandDelayedTask
-    if (!rebootPending)
+    if (!rebootPending && remoteMenuActive())
     {
-      // ultima direzione letta: mentre c'e' lo slider (disconnessione / connessione in corso) il joystick non
-      // si legge, quindi la direzione a schermo resta ferma e non si invia nulla
-      static J_DIRECTION direction = J_DIRECTION::NONE;
+      if (runMenuStep())
+      {
+        resendDirection = true;
+        remoteControlScreenInvalidate(); // il menu ha usato lo schermo: ridisegno completo
+      }
+    }
+    else if (!rebootPending)
+    {
+      // mentre c'e' lo slider (disconnessione / connessione in corso) il joystick non si legge, quindi
+      // la direzione a schermo resta ferma e non si invia nulla
       if (!remoteControlScreenBusy())
       {
+        // con BOOT premuto SW non alterna la modalita' BUTTON: BOOT + SW apre il menu
+        bool bootHeld = bootButtonHeld();
+        joystick.setToggleEnabled(!bootHeld);
         // la lettura avviene a ogni giro, così nessuna pressione viene persa
-        direction = joystick.read();
+        J_DIRECTION read = joystick.read();
+        if (joystick.takePress() && bootHeld)
+        {
+          openMenu(direction);
+          freeExclusiveExecution();
+          vTaskDelay(TASK_DELAY_TICKS);
+          continue;
+        }
         // al cambio di direzione: pacchetto ESP-NOW firmato a tutti i dispositivi accoppiati, oppure
         // (modalita' API-CALL) una POST /api/v1/sendCommand a ogni dispositivo
-        if (joystick.changed())
+        bool changed = joystick.changed() || resendDirection;
+        resendDirection = false;
+        direction = read;
+        if (changed)
           sendDirectionToDevices(direction);
 
         // pressione lunga di SW: disconnette / riconnette i dispositivi (WIRELESS_JOYSTICK.md, fase 5)
@@ -1023,7 +1152,7 @@ static void joystickTask(void *pvParameters)
 static void startTasks()
 {
   exclusiveExecutionBegin();
-  pinMode(PIN_BOOT_BUTTON, INPUT_PULLUP);
+  bootButtonBegin();
 
   xTaskCreate(serialCableTask, "SerialCableTaskExecution", STACK_SIZE_SERIAL, NULL, PRIORITY_SERIAL, NULL);
   xTaskCreate(apiServerTask, "ApiServerTaskExecution", STACK_SIZE_SERVER, NULL, PRIORITY_SERVER, NULL);
@@ -1049,7 +1178,7 @@ static void startTasks()
 static void startSdModeTasks()
 {
   exclusiveExecutionBegin();
-  pinMode(PIN_BOOT_BUTTON, INPUT_PULLUP);
+  bootButtonBegin();
 
   xTaskCreate(serialCableTask, "SerialCableTaskExecution", STACK_SIZE_SERIAL, NULL, PRIORITY_SERIAL, NULL);
   xTaskCreate(apiServerTask, "WebDavServerTaskExecution", STACK_SIZE_SERVER, NULL, PRIORITY_SERVER, NULL);

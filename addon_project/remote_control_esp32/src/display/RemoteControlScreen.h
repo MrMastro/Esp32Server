@@ -44,6 +44,9 @@ bool remoteControlScreenBusy();
 // Un nuovo messaggio sostituisce quello in corso.
 void remoteControlScreenShowMessage(const String &line1, const String &line2, uint16_t color, uint32_t durationMs);
 
+// Forza il ridisegno completo al prossimo giro (es. all'uscita dal menu, che ha usato lo schermo).
+void remoteControlScreenInvalidate();
+
 // Schermata definitiva della modalità remote_control.
 // showRawValues: true mostra centro calibrato e X/Y grezzi del joystick.
 void remoteControlOnDisplay(Joystick &joystick, J_DIRECTION direction, bool showRawValues = false);

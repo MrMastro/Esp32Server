@@ -52,6 +52,11 @@ void remoteControlScreenSetModeLabel(const char *label, uint16_t color)
   firstFrame = true;
 }
 
+void remoteControlScreenInvalidate()
+{
+  firstFrame = true;
+}
+
 void remoteControlScreenSetDisconnected(bool value)
 {
   if (disconnected != value)
