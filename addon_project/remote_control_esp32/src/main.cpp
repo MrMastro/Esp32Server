@@ -35,6 +35,7 @@
 #include "display/RemoteControlScreen.h"
 #include "system/BootButton.h"
 #include "menu/RemoteMenu.h"
+#include "devices/DeviceSearch.h"
 
 static SettingsModel settings;
 static DEVICE_MODE deviceMode = DEVICE_MODE::REMOTE_CONTROL;
@@ -408,6 +409,69 @@ static std::vector<MenuInfoPage> menuDevicePages()
   return pages;
 }
 
+// Ricerca dei dispositivi (menu e comando "search")
+static bool menuStartSearch(String &error)
+{
+  return deviceSearchStart(false, sdAvailable, error);
+}
+
+static void menuRebootNow()
+{
+  insertDelayedReboot(0);
+}
+
+// Fine della ricerca: esito sulla seriale e, se espDevices.json e' cambiato, riavvio (la lista si carica all'avvio)
+static const uint32_t SEARCH_REBOOT_MS = 8000;
+
+static void handleSearchFinished()
+{
+  if (!deviceSearchTakeFinished())
+    return;
+  const DeviceSearchStatus &st = deviceSearchStatus();
+  if (st.phase == SEARCH_PHASE::FAILED)
+    printCommandError("search", st.error);
+  else if (st.phase == SEARCH_PHASE::CANCELLED)
+    printCommandError("search", "annullata, nessuna modifica");
+  else
+    printCommandSuccess("search", "trovati " + String(st.found) + ", ip aggiornati " + String(st.updated) +
+                                      ", nuovi " + String(st.added) + ", non trovati " + String(st.missing) +
+                                      (st.saved ? ", file salvato: riavvio" : ", file non modificato"));
+  Serial.print(st.report);
+  if (st.saved)
+    insertDelayedReboot(SEARCH_REBOOT_MS);
+}
+
+// Voce CONNESSIONE del menu: salva l'altra commandTransportMode e riavvia. "settings" in memoria non cambia:
+// fino al riavvio il resto del programma continua nella modalita' attuale.
+static const uint32_t TRANSPORT_REBOOT_MS = 1500; // lascia il tempo al DISCONNECT (max ~0,5 s)
+
+static bool menuUsesEspNow()
+{
+  return settings.usesEspNow();
+}
+
+static bool menuSwitchTransport(String &error)
+{
+  if (!sdAvailable)
+  {
+    error = "microSD assente";
+    return false;
+  }
+  JsonDocument value;
+  value.set(commandTransportModeEnumToString(settings.usesEspNow() ? COMMAND_TRANSPORT_MODE::API_CALL
+                                                                   : COMMAND_TRANSPORT_MODE::ESP_NOW));
+  if (!settings.saveKey(SD_MAIN_SETTINGS, "commandTransportMode", value.as<JsonVariantConst>()))
+  {
+    error = "scrittura SD fallita";
+    return false;
+  }
+  if (settings.usesEspNow())
+    wirelessRequestDisconnect();
+  logInfo("[Menu] commandTransportMode = " + value.as<String>() + ", riavvio");
+  insertDelayedReboot(TRANSPORT_REBOOT_MS);
+  return true;
+}
+
 // Voce FILE REMOTE del menu: come il comando "microsd" (riavvio in modalita' SD)
 static bool menuRequestFileRemote(String &error)
 {
@@ -433,6 +497,7 @@ static void printHelp(const String &command)
   Serial.println("  hello,<ip>                        diagnosi: GET http://<ip>/api/v1/getInfoHello");
   Serial.println("  devices                           stato dei dispositivi e delle sessioni wireless");
   Serial.println("  pair                              riaccoppia tutti i dispositivi (in background)");
+  Serial.println("  search[,dry]                      cerca gli ESP32 e aggiorna espDevices.json (dry: senza salvare)");
   Serial.println("  prod                              debug = false (solo warning, errori e risposte), salva e riavvia");
   Serial.println("  debug                             debug = true (tutti i log), salva e riavvia");
   Serial.println("  microsd | fileremote              riavvia in modalita' SD: microSD come unita' di rete (WebDAV)");
@@ -475,6 +540,7 @@ enum class SERIAL_COMMAND
   HELLO,                     // "hello"
   DEVICES,                   // "devices"
   PAIR,                      // "pair"
+  SEARCH,                    // "search"
   PROD,                      // "prod"
   DEBUG,                     // "debug"
   HELP,                      // "help"
@@ -505,6 +571,8 @@ static SERIAL_COMMAND parseSerialCommand(String command)
     return SERIAL_COMMAND::DEVICES;
   if (command == "pair")
     return SERIAL_COMMAND::PAIR;
+  if (command == "search")
+    return SERIAL_COMMAND::SEARCH;
   if (command == "prod")
     return SERIAL_COMMAND::PROD;
   if (command == "debug")
@@ -527,6 +595,7 @@ static SERIAL_COMMAND parseSerialCommand(String command)
 //   hello,<ip>                       -> diagnosi: GET http://<ip>/api/v1/getInfoHello
 //   devices                          -> stato dei dispositivi (online, accoppiati) e sessioni wireless
 //   pair                             -> ricontatta e riaccoppia tutti i dispositivi (in background)
+//   search[,dry]                     -> cerca gli ESP32 e aggiorna espDevices.json (dry: non salva)
 //   prod / debug                     -> debug = false / true in main_settings.json, poi riavvio
 //   microsd | fileremote             -> riavvia in modalita' SD (WebDAV); ignorato senza microSD
 //   help                             -> lista dei comandi
@@ -660,6 +729,17 @@ static void executeSerialMessage(const String &msg)
       printCommandError(command, "accoppiamento gia' in corso o nessun dispositivo in espDevices.json");
   }
     break;
+  case SERIAL_COMMAND::SEARCH:
+  {
+    String error;
+    if (param.length() > 0 && param != "dry")
+      printCommandError(command, "parametro ammesso: dry");
+    else if (deviceSearchStart(param == "dry", sdAvailable, error))
+      printCommandSuccess(command, "ricerca avviata: il risultato arriva sulla seriale");
+    else
+      printCommandError(command, error);
+    break;
+  }
   case SERIAL_COMMAND::PROD:
     setDebugAndReboot(command, false);
     break;
@@ -917,6 +997,10 @@ void setup()
   RemoteMenuCallbacks menuCallbacks;
   menuCallbacks.infoPages = menuInfoPages;
   menuCallbacks.devicePages = menuDevicePages;
+  menuCallbacks.usesEspNow = menuUsesEspNow;
+  menuCallbacks.switchTransport = menuSwitchTransport;
+  menuCallbacks.startSearch = menuStartSearch;
+  menuCallbacks.rebootNow = menuRebootNow;
   menuCallbacks.requestFileRemote = menuRequestFileRemote;
   remoteMenuBegin(menuCallbacks);
 
@@ -1002,6 +1086,7 @@ static void commandDelayedTask(void *pvParameters)
   {
     takeExclusiveExecution();
     bootButtonUpdate(); // tasto BOOT: accende / spegne lo schermo al rilascio
+    handleSearchFinished();
     checkDelayedRebootAndExecute();
     if (rebootPending)
     {

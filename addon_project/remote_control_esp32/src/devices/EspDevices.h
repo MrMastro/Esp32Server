@@ -5,6 +5,9 @@
 #include <map>
 #include <vector>
 
+struct netif;
+struct eth_addr;
+
 // Dispositivi conosciuti (ESP32 del progetto principale), letti da /config/espDevices.json:
 // Al massimo ESP_DEVICES_MAX dispositivi (quelli in più vengono ignorati).
 // [
@@ -80,6 +83,9 @@ bool espDevicesHttpGet(const String &ip, const char *path, uint32_t timeoutMs, i
 //    non lo conosce, e chiederlo in broadcast fallirebbe) e puo' rispondere subito.
 // Va chiamata con il WiFi collegato; ripeterla aggiorna la voce. false + error se qualcosa non riesce.
 bool espDevicesPrepareArp(const String &ip, const String &mac, String &error);
+
+// Richiesta ARP "chi ha ip?" in unicast a mac. Solo dal thread di lwIP (tcpip_api_call). ip = ip4_addr_t*
+bool espDevicesSendUnicastArp(struct netif *netif, const void *ip, const struct eth_addr *mac);
 
 // Diagnosi (comando seriale hello): GET http://<ip><path> verso un IP qualsiasi, restituisce l'esito come testo.
 // getInfoHello non si usa piu' nel funzionamento: il primo contatto e' l'accoppiamento.

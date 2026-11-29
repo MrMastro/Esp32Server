@@ -26,12 +26,23 @@ String wirelessManagerStatus();
 // Non bloccante: il lavoro (DISCONNECT + attesa degli ACK, oppure accoppiamento) lo fa il task wireless.
 void wirelessRequestConnectToggle();
 
+// Avvisa i dispositivi che il telecomando se ne va (DISCONNECT), es. prima di passare in API-CALL.
+// Non bloccante; senza effetto se gia' disconnesso.
+void wirelessRequestDisconnect();
+
 // true se disconnesso (o in disconnessione) con la pressione lunga di SW
 bool wirelessManagerDisconnected();
 
 // true se la pressione lunga di SW ora collegherebbe (disconnessi, o qualche dispositivo non collegato),
 // false se disconnetterebbe (tutti collegati). Per la scritta a schermo. Da chiamare DENTRO il lock.
 bool wirelessManagerLongPressConnects();
+
+// Pausa degli accoppiamenti durante la ricerca dei dispositivi: quelli in coda aspettano, la radio resta accesa.
+// Le sessioni gia' collegate (heartbeat) continuano.
+void wirelessManagerSetPaused(bool paused);
+
+// true mentre un accoppiamento HTTP e' in corso
+bool wirelessManagerPairing();
 
 // longPressS di wireless.json in millisecondi
 uint32_t wirelessManagerLongPressMs();

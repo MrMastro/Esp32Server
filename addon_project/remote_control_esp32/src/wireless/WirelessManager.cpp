@@ -27,6 +27,7 @@ static WirelessConfig cfg;
 static QueueHandle_t pairQueue = nullptr;          // indici in espDevicesList()
 static volatile bool pairPending[ESP_DEVICES_MAX]; // gia' in coda o in corso
 static volatile bool pairingInProgress = false;    // accoppiamento HTTP in corso: radio del telecomando accesa
+static volatile bool paused = false;               // ricerca dei dispositivi in corso
 static uint32_t lastRediscoveryMs = 0;
 // Nuovi tentativi verso i dispositivi non collegati, uno per dispositivo (indici in espDevicesList()):
 // dopo un accoppiamento senza risposta fastRetryS, poi il doppio a ogni fallimento, fino a rediscoveryS
@@ -51,6 +52,7 @@ static const uint32_t RESULT_MESSAGE_MS = 1000;        // conferma breve: "DISCO
 static const uint32_t CONNECTING_TIMEOUT_MS = 15000;
 static volatile LINK_STATE linkState = LINK_STATE::CONNECTED;
 static volatile bool connectToggleRequested = false;
+static volatile bool disconnectRequested = false;
 static uint32_t disconnectDeadlineMs = 0;
 // Riscontro a schermo della connessione richiesta con SW: slider "CONNESSIONE" finche' il primo
 // dispositivo risulta collegato (HEARTBEAT_ACK) o nessuno ha accettato l'accoppiamento
@@ -189,6 +191,8 @@ static void pairDevice(int index, const EspDevice &device)
     result = wirelessPair(device, (uint32_t)cfg.pairTimeoutS * 1000, session, error);
     if (result != PAIR_RESULT::UNREACHABLE)
       break; // si ritenta solo se non ha risposto
+    if (paused)
+      break; // ricerca dei dispositivi in attesa: il resto dei tentativi dopo
   }
 
   switch (result)
@@ -273,6 +277,12 @@ static void pairingTask(void *pvParameters)
     {
       // l'HTTP con il modem sleep attivo su entrambi i lati falliva: radio accesa per tutto l'accoppiamento
       pairingInProgress = true;
+      while (paused)
+      {
+        pairingInProgress = false;
+        delay(50);
+        pairingInProgress = true; // prima di ricontrollare paused: la ricerca non puo' partire nel mezzo
+      }
       if (radioSleeping)
       {
         WiFi.setSleep(false);
@@ -484,7 +494,7 @@ static void endSessionIfIdle()
 // e mentre si attende un ACK; acceso a riposo (se remoteModemSleep = true).
 static void updateRadioSleep()
 {
-  bool awake = !cfg.remoteModemSleep || wirelessLinkSessionActive() || pairingInProgress ||
+  bool awake = !cfg.remoteModemSleep || wirelessLinkSessionActive() || pairingInProgress || paused ||
                (int32_t)(millis() - radioHoldUntilMs) < 0;
   if (!awake)
   {
@@ -707,6 +717,12 @@ static void wirelessTask(void *pvParameters)
     handleTxResults();
     processPending();
     handleConnectToggleRequest();
+    if (disconnectRequested)
+    {
+      disconnectRequested = false;
+      if (linkState == LINK_STATE::CONNECTED)
+        startDisconnect();
+    }
     finishDisconnectIfDone();
     // il tempo conta solo a coda di accoppiamento vuota (i tentativi HTTP possono durare piu' di CONNECTING_TIMEOUT_MS)
     if (connectingFeedback && !pairingInProgress && uxQueueMessagesWaiting(pairQueue) == 0 &&
@@ -760,6 +776,11 @@ void wirelessRequestConnectToggle()
   connectToggleRequested = true;
 }
 
+void wirelessRequestDisconnect()
+{
+  disconnectRequested = true;
+}
+
 bool wirelessManagerDisconnected()
 {
   return linkState != LINK_STATE::CONNECTED;
@@ -768,6 +789,16 @@ bool wirelessManagerDisconnected()
 bool wirelessManagerLongPressConnects()
 {
   return linkState != LINK_STATE::CONNECTED || someDeviceNotConnected();
+}
+
+void wirelessManagerSetPaused(bool value)
+{
+  paused = value;
+}
+
+bool wirelessManagerPairing()
+{
+  return pairingInProgress;
 }
 
 uint32_t wirelessManagerLongPressMs()

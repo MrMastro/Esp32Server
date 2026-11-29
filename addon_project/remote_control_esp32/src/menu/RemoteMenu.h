@@ -8,11 +8,13 @@
 // Menu del telecomando: si apre e si chiude tenendo premuto BOOT e premendo SW (gestito in main.cpp).
 // Joystick a sinistra / destra = voce precedente / successiva, SW = conferma.
 // Voci:
-//   FILE REMOTE   riavvio in modalita' SD (microSD come unita' di rete, WebDAV)
-//   RICERCA ESP32 (WIP) schermata "WIP" per 10 secondi, poi il menu si chiude
-//   DISPOSITIVI   i dispositivi di espDevices.json (con lo stato attuale), uno per pagina (sinistra / destra);
-//                 SW torna al menu
 //   INFO          le informazioni del comando seriale "info" su due pagine (sinistra / destra);
+//                 SW torna al menu
+//   CONNESSIONE   passa da ESP-NOW a API-CALL o viceversa (commandTransportMode) e riavvia, senza conferma
+//   FILE REMOTE   riavvio in modalita' SD (microSD come unita' di rete, WebDAV)
+//   RICERCA ESP32 cerca i dispositivi sulla rete e aggiorna espDevices.json (devices/DeviceSearch);
+//                 SW annulla / conferma il risultato
+//   DISPOSITIVI   i dispositivi di espDevices.json (con lo stato attuale), uno per pagina (sinistra / destra);
 //                 SW torna al menu
 //   ESCI          chiude il menu (come BOOT + SW)
 // Mentre il menu e' aperto la direzione del joystick NON va inviata ai dispositivi.
@@ -36,6 +38,14 @@ struct RemoteMenuCallbacks
   std::vector<MenuInfoPage> (*infoPages)() = nullptr;
   // Pagine della voce DISPOSITIVI ESP32 (una per dispositivo, aggiornate come quelle di INFO)
   std::vector<MenuInfoPage> (*devicePages)() = nullptr;
+  // RICERCA ESP32: avvia la ricerca. false (con il motivo in error) se non e' possibile.
+  bool (*startSearch)(String &error) = nullptr;
+  // RICERCA ESP32 finita con il file cambiato: SW riavvia subito
+  void (*rebootNow)() = nullptr;
+  // CONNESSIONE: modalita' attuale (true = ESP-NOW, false = API-CALL)
+  bool (*usesEspNow)() = nullptr;
+  // CONNESSIONE: salva l'altra modalita' e chiede il riavvio. false (con il motivo in error) se non e' possibile.
+  bool (*switchTransport)(String &error) = nullptr;
   // FILE REMOTE: chiede il riavvio in modalita' SD. false (con il motivo in error) se non e' possibile.
   bool (*requestFileRemote)(String &error) = nullptr;
 };
@@ -52,7 +62,7 @@ void remoteMenuClose();
 
 // Un giro del menu: direction = joystick.read() (letta con il toggle BUTTON disattivato),
 // confirmPressed = pressione di SW senza BOOT. Ridisegna solo se serve. Puo' chiudere il menu da solo
-// (fine della schermata WIP): controllare remoteMenuActive() dopo la chiamata.
+// (voce ESCI): controllare remoteMenuActive() dopo la chiamata.
 void remoteMenuUpdate(J_DIRECTION direction, bool confirmPressed);
 
 #endif // REMOTE_MENU_H

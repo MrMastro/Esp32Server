@@ -1,6 +1,7 @@
 #include "RemoteMenu.h"
 
 #include "BoardPins.h"
+#include "devices/DeviceSearch.h"
 #include "display/Display.h"
 #include "system/Log.h"
 
@@ -9,10 +10,11 @@ static const int16_t CHAR_W = 6;
 
 enum class MENU_ITEM
 {
+  INFO, // per prima: all'apertura e' selezionata una voce che mostra soltanto (un SW di troppo non riavvia)
+  CONNECTION,
   FILE_REMOTE,
   SEARCH_ESP32,
   DEVICES,
-  INFO,
   EXIT,
   COUNT
 };
@@ -25,10 +27,11 @@ struct MenuItemText
 };
 
 static const MenuItemText ITEMS[] = {
-    {"FILE", "REMOTE", "microSD in rete"},
-    {"RICERCA", "ESP32", "aggiorna gli IP"},
-    {"DISPOSITIVI", "ESP32", "espDevices.json"},
     {"INFO", "", "stato e rete"},
+    {"CONNESSIONE", "", ""}, // descrizione calcolata: drawConnectionItem()
+    {"FILE", "REMOTE", "microSD in rete"},
+    {"RICERCA", "ESP32", "aggiorna la lista"},
+    {"DISPOSITIVI", "ESP32", "stato dispositivi"},
     {"ESCI", "", "chiude il menu"},
 };
 static const int ITEM_COUNT = (int)MENU_ITEM::COUNT;
@@ -37,12 +40,13 @@ enum class MENU_SCREEN
 {
   LIST,        // elenco delle voci
   FILE_REMOTE, // riavvio in modalita' SD in corso
-  SEARCH_WIP,  // ricerca ESP32: "WIP" per SEARCH_WIP_MS, poi il menu si chiude
+  CONNECTION,  // modalita' di connessione cambiata, riavvio in corso
+  SEARCH,      // ricerca ESP32: avanzamento e risultato
   INFO,        // pagine di informazioni (voci DISPOSITIVI ESP32 e INFO)
   ERROR_MESSAGE // messaggio di errore per ERROR_MS, poi torna all'elenco
 };
 
-static const uint32_t SEARCH_WIP_MS = 10000;
+static const uint32_t SEARCH_REFRESH_MS = 250;
 static const uint32_t ERROR_MS = 2000;
 static const uint32_t INFO_REFRESH_MS = 1000;
 
@@ -55,9 +59,9 @@ static int infoPage = 0;
 static std::vector<MenuInfoPage> (*pagesProvider)() = nullptr;
 static const char *pagesEmptyTitle = "INFO";
 static const char *pagesEmptyText = "nessuna info";
-static uint32_t screenUntilMs = 0; // fine della schermata WIP / errore
+static uint32_t screenUntilMs = 0; // fine della schermata di errore
 static uint32_t lastDrawMs = 0;
-static int shownSeconds = -1;      // conto alla rovescia della schermata WIP
+static SEARCH_PHASE shownPhase = SEARCH_PHASE::IDLE;
 static bool dirty = true;
 static String errorText = "";
 static int lastHorizontal = 0;     // -1 sinistra, +1 destra, 0 nessuna: si scorre solo sul fronte
@@ -94,6 +98,8 @@ void remoteMenuClose()
   if (!active)
     return;
   active = false;
+  if (screen == MENU_SCREEN::SEARCH)
+    deviceSearchCancel();
   logInfo("[Menu] chiuso");
 }
 
@@ -134,6 +140,29 @@ static uint8_t fitSize(const String &text, int16_t maxWidth, uint8_t maxSize)
 // Disegno
 // ---------------------------------------------------------------------------
 
+static const char *transportName(bool espNow)
+{
+  return espNow ? "ESP-NOW" : "API-CALL";
+}
+
+static bool usesEspNow()
+{
+  return callbacks.usesEspNow != nullptr && callbacks.usesEspNow();
+}
+
+// Voce CONNESSIONE: "cambia modalita' da X a Y" a dimensione 2, su quattro righe
+static void drawConnectionItem(int16_t boxY)
+{
+  bool espNow = usesEspNow();
+  displayPrintCentered(ITEMS[(int)MENU_ITEM::CONNECTION].line1, boxY + 10, 2, RGB565_WHITE);
+  displayPrintCentered("cambia", boxY + 40, 2, RGB565_YELLOW);
+  displayPrintCentered("modalita' da", boxY + 62, 2, RGB565_YELLOW);
+  displayPrintCentered(transportName(espNow), boxY + 84, 2, RGB565_YELLOW);
+  displayPrintCentered(String("a ") + transportName(!espNow), boxY + 106, 2, RGB565_YELLOW);
+}
+
+static void drawItem(int16_t boxY, int16_t innerW);
+
 static void drawList()
 {
   gfx->fillScreen(RGB565_BLACK);
@@ -149,22 +178,11 @@ static void drawList()
   gfx->setCursor(LCD_WIDTH - 4 - 3 * CHAR_W, boxY + boxH / 2 - 12);
   gfx->print(">");
 
-  const MenuItemText &item = ITEMS[selected];
-  String line1 = item.line1;
-  String line2 = item.line2;
   const int16_t innerW = boxW - 8;
-  if (line2.length() == 0)
-  {
-    displayPrintCentered(line1, boxY + 36, fitSize(line1, innerW, 4), RGB565_WHITE);
-  }
+  if ((MENU_ITEM)selected == MENU_ITEM::CONNECTION)
+    drawConnectionItem(boxY);
   else
-  {
-    uint8_t size = min(fitSize(line1, innerW, 3), fitSize(line2, innerW, 3));
-    displayPrintCentered(line1, boxY + 22, size, RGB565_WHITE);
-    displayPrintCentered(line2, boxY + 54, size, RGB565_WHITE);
-  }
-  String description = item.description;
-  displayPrintCentered(description, boxY + 98, fitSize(description, innerW, 2), RGB565_YELLOW);
+    drawItem(boxY, innerW);
 
   // pallini: posizione nell'elenco
   const int16_t dotY = 190, dotR = 5, dotGap = 22;
@@ -182,6 +200,45 @@ static void drawList()
   displayFlush();
 }
 
+// Voce normale: titolo su una o due righe e descrizione in giallo
+static void drawItem(int16_t boxY, int16_t innerW)
+{
+  const MenuItemText &item = ITEMS[selected];
+  String line1 = item.line1;
+  String line2 = item.line2;
+  if (line2.length() == 0)
+  {
+    displayPrintCentered(line1, boxY + 36, fitSize(line1, innerW, 4), RGB565_WHITE);
+  }
+  else
+  {
+    uint8_t size = min(fitSize(line1, innerW, 3), fitSize(line2, innerW, 3));
+    displayPrintCentered(line1, boxY + 22, size, RGB565_WHITE);
+    displayPrintCentered(line2, boxY + 54, size, RGB565_WHITE);
+  }
+  String description = item.description;
+  int space = description.lastIndexOf(' ');
+  if ((int16_t)description.length() * CHAR_W * 2 <= innerW || space < 0)
+  {
+    displayPrintCentered(description, boxY + 98, fitSize(description, innerW, 2), RGB565_YELLOW);
+  }
+  else // non entra a dimensione 2: due righe
+  {
+    displayPrintCentered(description.substring(0, space), boxY + 86, 2, RGB565_YELLOW);
+    displayPrintCentered(description.substring(space + 1), boxY + 106, 2, RGB565_YELLOW);
+  }
+}
+
+static void drawConnectionChange()
+{
+  gfx->fillScreen(RGB565_BLACK);
+  displayPrintCentered("CONNESSIONE", 40, 3, RGB565_CYAN);
+  displayPrintCentered("Passo a", 100, 2, RGB565_WHITE);
+  displayPrintCentered(transportName(!usesEspNow()), 126, 3, RGB565_YELLOW);
+  displayPrintCentered("Riavvio...", 180, 2, RGB565_WHITE);
+  displayFlush();
+}
+
 static void drawFileRemote()
 {
   gfx->fillScreen(RGB565_BLACK);
@@ -193,13 +250,49 @@ static void drawFileRemote()
   displayFlush();
 }
 
-static void drawSearchWip(int seconds)
+static void drawSearch()
 {
+  const DeviceSearchStatus &st = deviceSearchStatus();
   gfx->fillScreen(RGB565_BLACK);
-  displayPrintCentered("RICERCA ESP32", 24, 2, RGB565_CYAN);
-  displayPrintCentered("WIP", 80, 7, RGB565_ORANGE);
-  displayPrintCentered("in sviluppo", 150, 2, RGB565_WHITE);
-  displayPrintCentered("esco tra " + String(seconds) + " s", 196, 2, RGB565_DARKGREY);
+  displayPrintCentered("RICERCA ESP32", 10, 2, RGB565_CYAN);
+  gfx->drawFastHLine(0, 34, LCD_WIDTH, RGB565_DARKGREY);
+
+  switch (st.phase)
+  {
+  case SEARCH_PHASE::DONE:
+    displayPrintCentered("Trovati: " + String(st.found), 48, 2, RGB565_WHITE);
+    displayPrintCentered("IP aggiornati: " + String(st.updated), 76, 2, st.updated > 0 ? RGB565_GREEN : RGB565_WHITE);
+    displayPrintCentered("Nuovi: " + String(st.added), 104, 2, st.added > 0 ? RGB565_GREEN : RGB565_WHITE);
+    displayPrintCentered("Non trovati: " + String(st.missing), 132, 2, st.missing > 0 ? RGB565_ORANGE : RGB565_WHITE);
+    if (st.discarded > 0)
+      displayPrintCentered("Lista piena: " + String(st.discarded), 160, 2, RGB565_RED);
+    displayPrintCentered(st.saved ? "Salvato: riavvio..." : "Nessuna modifica", 188, 2, RGB565_YELLOW);
+    displayPrintCentered(st.saved ? "SW riavvia subito" : "SW indietro", 224, 1, RGB565_LIGHTGREY);
+    break;
+
+  case SEARCH_PHASE::FAILED:
+    displayPrintCentered("ERRORE", 70, 3, RGB565_RED);
+    displayPrintCentered(st.error, 120, fitSize(st.error, LCD_WIDTH - 10, 2), RGB565_WHITE);
+    displayPrintCentered("SW indietro", 224, 1, RGB565_LIGHTGREY);
+    break;
+
+  default:
+  {
+    String text = st.phase == SEARCH_PHASE::SCANNING   ? "Scansione rete"
+                  : st.phase == SEARCH_PHASE::CHECKING ? "Verifica"
+                                                       : "Attendere...";
+    displayPrintCentered(text, 62, 2, RGB565_WHITE);
+    const int16_t barX = 10, barY = 100, barW = LCD_WIDTH - 20, barH = 16;
+    gfx->drawRect(barX, barY, barW, barH, RGB565_YELLOW);
+    if (st.total > 0)
+      gfx->fillRect(barX + 2, barY + 2, (int32_t)(barW - 4) * min(st.progress, st.total) / st.total, barH - 4,
+                    RGB565_YELLOW);
+    displayPrintCentered(String(st.progress) + "/" + String(st.total), 132, 2, RGB565_LIGHTGREY);
+    displayPrintCentered("Trovati: " + String(st.found), 170, 2, RGB565_GREEN);
+    displayPrintCentered("SW annulla", 224, 1, RGB565_LIGHTGREY);
+    break;
+  }
+  }
   displayFlush();
 }
 
@@ -316,6 +409,20 @@ static void confirmSelected()
 {
   switch ((MENU_ITEM)selected)
   {
+  case MENU_ITEM::CONNECTION:
+  {
+    String error = "funzione non disponibile";
+    if (callbacks.switchTransport != nullptr && callbacks.switchTransport(error))
+    {
+      showScreen(MENU_SCREEN::CONNECTION);
+      break;
+    }
+    logWarning("[Menu] cambio modalita' non possibile: " + error);
+    errorText = error;
+    screenUntilMs = millis() + ERROR_MS;
+    showScreen(MENU_SCREEN::ERROR_MESSAGE);
+    break;
+  }
   case MENU_ITEM::FILE_REMOTE:
   {
     String error = "funzione non disponibile";
@@ -334,11 +441,18 @@ static void confirmSelected()
     break;
   }
   case MENU_ITEM::SEARCH_ESP32:
-    logInfo("[Menu] RICERCA ESP32 (WIP)");
-    screenUntilMs = millis() + SEARCH_WIP_MS;
-    shownSeconds = -1;
-    showScreen(MENU_SCREEN::SEARCH_WIP);
+  {
+    String error = "funzione non disponibile";
+    if (callbacks.startSearch != nullptr && callbacks.startSearch(error))
+    {
+      showScreen(MENU_SCREEN::SEARCH);
+      break;
+    }
+    errorText = error;
+    screenUntilMs = millis() + ERROR_MS;
+    showScreen(MENU_SCREEN::ERROR_MESSAGE);
     break;
+  }
   case MENU_ITEM::DEVICES:
     pagesProvider = callbacks.devicePages;
     pagesEmptyTitle = "DISPOSITIVI";
@@ -384,24 +498,30 @@ void remoteMenuUpdate(J_DIRECTION direction, bool confirmPressed)
       confirmSelected();
     break;
 
+  case MENU_SCREEN::CONNECTION:
   case MENU_SCREEN::FILE_REMOTE:
     break; // il riavvio e' gia' programmato: si aspetta
 
-  case MENU_SCREEN::SEARCH_WIP:
+  case MENU_SCREEN::SEARCH:
   {
-    int32_t remainingMs = (int32_t)(screenUntilMs - now);
-    if (remainingMs <= 0)
+    const DeviceSearchStatus &st = deviceSearchStatus();
+    if (confirmPressed)
     {
-      logInfo("[Menu] RICERCA ESP32: fine WIP, torno al comportamento normale");
-      remoteMenuClose();
-      return;
+      if (st.phase == SEARCH_PHASE::DONE && st.saved)
+      {
+        if (callbacks.rebootNow != nullptr)
+          callbacks.rebootNow();
+      }
+      else
+      {
+        deviceSearchCancel(); // senza effetto se e' gia' finita
+        showScreen(MENU_SCREEN::LIST);
+      }
+      break;
     }
-    int seconds = (remainingMs + 999) / 1000;
-    if (seconds != shownSeconds)
-    {
-      shownSeconds = seconds;
+    if (st.phase != shownPhase || now - lastDrawMs >= SEARCH_REFRESH_MS)
       dirty = true;
-    }
+    shownPhase = st.phase;
     break;
   }
 
@@ -440,11 +560,14 @@ void remoteMenuUpdate(J_DIRECTION direction, bool confirmPressed)
   case MENU_SCREEN::LIST:
     drawList();
     break;
+  case MENU_SCREEN::CONNECTION:
+    drawConnectionChange();
+    break;
   case MENU_SCREEN::FILE_REMOTE:
     drawFileRemote();
     break;
-  case MENU_SCREEN::SEARCH_WIP:
-    drawSearchWip(shownSeconds);
+  case MENU_SCREEN::SEARCH:
+    drawSearch();
     break;
   case MENU_SCREEN::INFO:
     drawInfo();

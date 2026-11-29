@@ -180,7 +180,7 @@ Comportamento della rete (come `MastroServer` del progetto principale):
 
 ### /config/espDevices.json
 
-Lista dei dispositivi conosciuti (ESP32 del progetto principale), compilata a mano: al massimo **10** (gli altri vengono ignorati). Può essere vuota (`[]`); se il file manca la lista è vuota. Non è versionato (contiene IP, MAC e password della rete di casa): il modello è `sd_card/config/espDevices.json.example`, da copiare in `espDevices.json` e personalizzare.
+Lista dei dispositivi conosciuti (ESP32 del progetto principale), compilata a mano o con **RICERCA ESP32** del [menu](#menu-boot--sw): al massimo **10** (gli altri vengono ignorati). Può essere vuota (`[]`); se il file manca la lista è vuota. Non è versionato (contiene IP, MAC e password della rete di casa): il modello è `sd_card/config/espDevices.json.example`, da copiare in `espDevices.json` e personalizzare.
 
 ```json
 [
@@ -219,10 +219,11 @@ schermata del menu). Mentre il menu è aperto il joystick non comanda i disposit
 
 | Voce | Cosa fa |
 | --- | --- |
-| **FILE REMOTE** | riavvia in [modalità SD](#modalità-sd-microsd-come-unità-di-rete-webdav) (come il comando `microsd`); senza microSD mostra un errore |
-| **RICERCA ESP32** | in sviluppo: mostra "WIP" per 10 secondi, poi torna alla schermata normale |
-| **DISPOSITIVI ESP32** | i dispositivi di `espDevices.json`, uno per pagina (sinistra-destra): nome (su due righe se lungo), IP, MAC, stato (OFFLINE / ONLINE / CONNECTED), accoppiato, eventuale errore e il colore (pallino); **SW** torna al menu |
 | **INFO** | i dati del comando `info` su due pagine (DISPOSITIVO / RETE, sinistra-destra per cambiare); **SW** torna al menu |
+| **CONNESSIONE** | passa da ESP-NOW ad API-CALL o viceversa: salva `commandTransportMode` in `main_settings.json` e riavvia, senza conferma. Uscendo da ESP-NOW avvisa i dispositivi collegati (`DISCONNECT`). Se il salvataggio non riesce mostra l'errore e non cambia nulla |
+| **FILE REMOTE** | riavvia in [modalità SD](#modalità-sd-microsd-come-unità-di-rete-webdav) (come il comando `microsd`); senza microSD mostra un errore |
+| **RICERCA ESP32** | cerca i dispositivi sulla rete (ARP + `getInfoHello`) e aggiorna `espDevices.json`: MAC già presente → cambia solo `ip`; MAC nuovo → aggiunto con `devicePassword` vuota (finché non la si compila, in ESP-NOW non si accoppia). Se il file cambia si riavvia dopo 8 secondi (**SW**: subito); la versione precedente resta in `espDevices.json.bak`. **SW** durante la ricerca annulla. Da seriale: `search`, oppure `search,dry` per non salvare |
+| **DISPOSITIVI ESP32** | i dispositivi di `espDevices.json`, uno per pagina (sinistra-destra): nome (su due righe se lungo), IP, MAC, stato (OFFLINE / ONLINE / CONNECTED), accoppiato, eventuale errore e il colore (pallino); **SW** torna al menu |
 | **ESCI** | chiude il menu e torna alla schermata normale (come BOOT + SW) |
 
 Il menu c'è solo in modalità `remote_control` con il joystick abilitato.

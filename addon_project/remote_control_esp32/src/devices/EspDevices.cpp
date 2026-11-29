@@ -278,6 +278,11 @@ static bool sendUnicastArpRequest(struct netif *netif, const ip4_addr_t *ip, con
   return err == ERR_OK;
 }
 
+bool espDevicesSendUnicastArp(struct netif *netif, const void *ip, const struct eth_addr *mac)
+{
+  return sendUnicastArpRequest(netif, (const ip4_addr_t *)ip, mac);
+}
+
 static err_t prepareArpInTcpip(struct tcpip_api_call_data *data)
 {
   ArpCall *call = (ArpCall *)data;
