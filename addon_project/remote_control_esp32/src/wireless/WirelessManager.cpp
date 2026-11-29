@@ -7,12 +7,17 @@
 #include "display/RemoteControlScreen.h"
 #include "display/Display.h" // colori RGB565_*
 #include <WiFi.h>
+#include <atomic>
 
 // Priorita' basse come gli altri task del C6 (vedi main.cpp): un solo core, la seriale ha la precedenza
 #define PRIORITY_WIRELESS 2
 #define PRIORITY_PAIRING 1
 #define STACK_SIZE_WIRELESS 4096
 #define STACK_SIZE_PAIRING 6144
+
+// Accoppiamenti contemporanei: sono quasi tutta attesa di risposte, quindi un dispositivo spento non ritarda gli
+// altri. Ogni task costa STACK_SIZE_PAIRING di RAM; la tabella ARP (10 posti) regge una voce statica a testa.
+static const int PAIR_WORKERS = 4;
 
 static const uint32_t WIRELESS_LOOP_MS = 20;
 
@@ -26,7 +31,11 @@ static const uint32_t ACK_HOLD_MS = 150;    // radio del telecomando accesa dopo
 static WirelessConfig cfg;
 static QueueHandle_t pairQueue = nullptr;          // indici in espDevicesList()
 static volatile bool pairPending[ESP_DEVICES_MAX]; // gia' in coda o in corso
-static volatile bool pairingInProgress = false;    // accoppiamento HTTP in corso: radio del telecomando accesa
+static std::atomic<int> pairingsActive{0};         // accoppiamenti HTTP in corso: radio del telecomando accesa
+static uint8_t pairTries[ESP_DEVICES_MAX];         // tentativi gia' fatti nell'accoppiamento in corso
+// Primo tentativo: attesa breve della connessione, cosi' un dispositivo spento non ritarda gli altri.
+// I successivi (dopo che tutti ne hanno avuto uno) aspettano pairTimeoutS: reti lente, modem sleep.
+static const uint32_t FIRST_CONNECT_TIMEOUT_MS = 2000;
 static volatile bool paused = false;               // ricerca dei dispositivi in corso
 static uint32_t lastRediscoveryMs = 0;
 // Nuovi tentativi verso i dispositivi non collegati, uno per dispositivo (indici in espDevicesList()):
@@ -174,7 +183,10 @@ static bool requestPair(int index)
 // "pair" con una rete lenta) -> la sessione resta: il dispositivo non ha ricevuto nulla e usa ancora quella chiave.
 // Se invece la richiesta fosse arrivata e solo la risposta persa, il dispositivo avrebbe la chiave nuova:
 // gli heartbeat ricevono UNKNOWN_SESSION e si riaccoppia da solo.
-static void pairDevice(int index, const EspDevice &device)
+//
+// Un solo tentativo per chiamata: true = non ha risposto e restano tentativi, va rimesso in fondo alla coda
+// (tra un tentativo e l'altro tocca agli altri dispositivi).
+static bool pairDevice(int index, const EspDevice &device)
 {
   EspDeviceState state;
   state.deviceName = device.deviceName;
@@ -185,15 +197,13 @@ static void pairDevice(int index, const EspDevice &device)
 
   WirelessSession session;
   String error;
-  PAIR_RESULT result = PAIR_RESULT::UNREACHABLE;
-  for (uint8_t i = 0; i < cfg.pairAttempts; i++)
-  {
-    result = wirelessPair(device, (uint32_t)cfg.pairTimeoutS * 1000, session, error);
-    if (result != PAIR_RESULT::UNREACHABLE)
-      break; // si ritenta solo se non ha risposto
-    if (paused)
-      break; // ricerca dei dispositivi in attesa: il resto dei tentativi dopo
-  }
+  uint32_t timeoutMs = (uint32_t)cfg.pairTimeoutS * 1000;
+  uint32_t connectMs = pairTries[index] == 0 ? min(FIRST_CONNECT_TIMEOUT_MS, timeoutMs) : timeoutMs;
+  PAIR_RESULT result = wirelessPair(device, connectMs, timeoutMs, session, error);
+  pairTries[index]++;
+  // si ritenta solo se non ha risposto
+  if (result == PAIR_RESULT::UNREACHABLE && pairTries[index] < cfg.pairAttempts && linkState == LINK_STATE::CONNECTED)
+    return true;
 
   switch (result)
   {
@@ -223,7 +233,7 @@ static void pairDevice(int index, const EspDevice &device)
   {
     // disconnesso mentre l'accoppiamento era in corso: si scarta (alla connessione se ne fa uno nuovo)
     freeExclusiveExecution();
-    return;
+    return false;
   }
 
   if (result == PAIR_RESULT::UNREACHABLE)
@@ -236,7 +246,7 @@ static void pairDevice(int index, const EspDevice &device)
       freeExclusiveExecution();
       logInfo("[Wireless] " + device.deviceName + ": riaccoppiamento senza risposta (" + error +
               "), resta la sessione attuale");
-      return;
+      return false;
     }
   }
 
@@ -262,8 +272,22 @@ static void pairDevice(int index, const EspDevice &device)
   else
     logInfo("[Wireless] " + device.deviceName + " non accoppiato: " + (state.pairError.length() > 0 ? state.pairError : error) +
             ", nuovo tentativo tra " + String(retryInS) + " s");
+  return false;
 }
 
+// true se qualche accoppiamento e' in coda o in corso (in un task qualsiasi)
+static bool anyPairPending()
+{
+  for (int i = 0; i < ESP_DEVICES_MAX; i++)
+  {
+    if (pairPending[i])
+      return true;
+  }
+  return false;
+}
+
+// Ne girano PAIR_WORKERS sulla stessa coda. Un dispositivo e' in coda al massimo una volta (pairPending),
+// quindi due task non accoppiano mai lo stesso.
 static void pairingTask(void *pvParameters)
 {
   logInfo("[Task] pairingTask avviato");
@@ -276,30 +300,39 @@ static void pairingTask(void *pvParameters)
     if (index < devices.size())
     {
       // l'HTTP con il modem sleep attivo su entrambi i lati falliva: radio accesa per tutto l'accoppiamento
-      pairingInProgress = true;
+      pairingsActive++;
       while (paused)
       {
-        pairingInProgress = false;
+        pairingsActive--;
         delay(50);
-        pairingInProgress = true; // prima di ricontrollare paused: la ricerca non puo' partire nel mezzo
+        pairingsActive++; // prima di ricontrollare paused: la ricerca non puo' partire nel mezzo
       }
       if (radioSleeping)
       {
         WiFi.setSleep(false);
         radioSleeping = false;
       }
-      pairDevice(index, devices[index]);
-      pairingInProgress = false;
+      // disconnesso mentre aspettava in coda: si scarta
+      bool again = linkState == LINK_STATE::CONNECTED && pairDevice(index, devices[index]);
+      // in coda c'e' sempre posto: al massimo una voce per dispositivo
+      if (again && xQueueSend(pairQueue, &index, 0) == pdTRUE)
+      {
+        pairingsActive--;
+        continue; // pairPending resta true
+      }
+      pairTries[index] = 0;
+      pairingsActive--;
     }
     pairPending[index] = false;
     // connessione richiesta con SW: finita la coda senza nessun dispositivo accoppiato -> riscontro a schermo
-    if (connectingFeedback && uxQueueMessagesWaiting(pairQueue) == 0 && connectingPaired == 0)
-    {
-      takeExclusiveExecution();
+    // (finiti anche quelli degli altri task; la condizione si guarda nel lock, cosi' lo fa un task solo)
+    takeExclusiveExecution();
+    bool nobody = connectingFeedback && !anyPairPending() && connectingPaired == 0;
+    if (nobody)
       finishConnectingFeedback(false);
-      freeExclusiveExecution();
+    freeExclusiveExecution();
+    if (nobody)
       logInfo("[Wireless] connessione: nessun dispositivo ha accettato l'accoppiamento");
-    }
   }
 }
 
@@ -494,7 +527,7 @@ static void endSessionIfIdle()
 // e mentre si attende un ACK; acceso a riposo (se remoteModemSleep = true).
 static void updateRadioSleep()
 {
-  bool awake = !cfg.remoteModemSleep || wirelessLinkSessionActive() || pairingInProgress || paused ||
+  bool awake = !cfg.remoteModemSleep || wirelessLinkSessionActive() || pairingsActive > 0 || paused ||
                (int32_t)(millis() - radioHoldUntilMs) < 0;
   if (!awake)
   {
@@ -638,7 +671,7 @@ static void startConnect()
   lastRediscoveryMs = millis();
   int queued = wirelessRequestPairAll();
   logInfo("[Wireless] t=" + String(millis()) + " connessione: accoppiamento di " + String(queued) + " dispositivi");
-  if (queued == 0)
+  if (queued == 0 && !anyPairPending()) // quelli ancora in corso da prima contano: il loro esito chiude lo slider
   {
     takeExclusiveExecution();
     finishConnectingFeedback(false);
@@ -725,7 +758,7 @@ static void wirelessTask(void *pvParameters)
     }
     finishDisconnectIfDone();
     // il tempo conta solo a coda di accoppiamento vuota (i tentativi HTTP possono durare piu' di CONNECTING_TIMEOUT_MS)
-    if (connectingFeedback && !pairingInProgress && uxQueueMessagesWaiting(pairQueue) == 0 &&
+    if (connectingFeedback && !anyPairPending() &&
         millis() - connectingStartMs >= CONNECTING_TIMEOUT_MS)
     {
       // accoppiati ma nessun HEARTBEAT_ACK entro il tempo massimo
@@ -754,9 +787,17 @@ void wirelessManagerBegin(const WirelessConfig &config)
     pairPending[i] = false;
     retryAtMs[i] = 0;
     retryFails[i] = 0;
+    pairTries[i] = 0;
   }
   pairQueue = xQueueCreate(ESP_DEVICES_MAX, sizeof(uint8_t));
-  xTaskCreate(pairingTask, "PairingTaskExecution", STACK_SIZE_PAIRING, NULL, PRIORITY_PAIRING, NULL);
+  int workers = 0;
+  for (int i = 0; i < PAIR_WORKERS; i++)
+  {
+    if (xTaskCreate(pairingTask, "PairingTaskExecution", STACK_SIZE_PAIRING, NULL, PRIORITY_PAIRING, NULL) == pdPASS)
+      workers++;
+  }
+  if (workers < PAIR_WORKERS) // memoria insufficiente: si continua con quelli creati
+    logWarning("[Wireless] task di accoppiamento creati: " + String(workers) + "/" + String(PAIR_WORKERS));
   xTaskCreate(wirelessTask, "WirelessTaskExecution", STACK_SIZE_WIRELESS, NULL, PRIORITY_WIRELESS, NULL);
 }
 
@@ -798,7 +839,7 @@ void wirelessManagerSetPaused(bool value)
 
 bool wirelessManagerPairing()
 {
-  return pairingInProgress;
+  return pairingsActive > 0;
 }
 
 uint32_t wirelessManagerLongPressMs()

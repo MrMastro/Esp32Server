@@ -5,7 +5,7 @@
 #include "WirelessConfig.h"
 
 // Gestione del collegamento con i dispositivi (fase 3, docs/WIRELESS_JOYSTICK.md):
-//  - task di accoppiamento: accoppia via HTTP i dispositivi messi in coda (uno alla volta, fuori dal lock);
+//  - task di accoppiamento: accoppiano via HTTP i dispositivi messi in coda (fino a 4 insieme, fuori dal lock);
 //  - task wireless: heartbeat adattivo a ogni dispositivo accoppiato, HEARTBEAT_ACK (pallino pieno),
 //    UNKNOWN_SESSION e heartbeat persi -> riaccoppiamento, riscoperta periodica dei non collegati.
 // Richiede wirelessLinkBegin() gia' chiamata.
@@ -41,7 +41,7 @@ bool wirelessManagerLongPressConnects();
 // Le sessioni gia' collegate (heartbeat) continuano.
 void wirelessManagerSetPaused(bool paused);
 
-// true mentre un accoppiamento HTTP e' in corso
+// true mentre almeno un accoppiamento HTTP e' in corso
 bool wirelessManagerPairing();
 
 // longPressS di wireless.json in millisecondi

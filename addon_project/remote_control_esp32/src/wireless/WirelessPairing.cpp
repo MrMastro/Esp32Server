@@ -6,7 +6,7 @@
 
 static std::map<String, WirelessSession> sessions;
 
-PAIR_RESULT wirelessPair(const EspDevice &device, uint32_t timeoutMs, WirelessSession &session, String &error)
+PAIR_RESULT wirelessPair(const EspDevice &device, uint32_t connectTimeoutMs, uint32_t timeoutMs, WirelessSession &session, String &error)
 {
   if (device.devicePassword.length() == 0)
   {
@@ -35,7 +35,9 @@ PAIR_RESULT wirelessPair(const EspDevice &device, uint32_t timeoutMs, WirelessSe
 
   int statusCode = 0;
   String response;
-  if (!espDevicesHttpPost(device.ip, WIRELESS_PAIR_PATH, body, timeoutMs, statusCode, response, error))
+  bool answered = espDevicesHttpPost(device.ip, WIRELESS_PAIR_PATH, body, timeoutMs, statusCode, response, error, connectTimeoutMs);
+  espDevicesReleaseArp(device.ip, device.macAdress);
+  if (!answered)
     return PAIR_RESULT::UNREACHABLE;
 
   if (statusCode != 200)

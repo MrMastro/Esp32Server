@@ -396,13 +396,14 @@ Il dispositivo converte il codice nella stringa (`"UP_BUTTON"`) e la passa a `re
   sessione resta com'è (il dispositivo non ha ricevuto nulla e usa ancora quella chiave). Se la richiesta fosse
   arrivata e solo la risposta persa, il dispositivo avrebbe la chiave nuova: gli heartbeat ricevono
   `UNKNOWN_SESSION` e il telecomando si riaccoppia da solo.
-- **Accoppiamento in un task a parte** (coda di dispositivi, uno alla volta): un dispositivo spento (fino a
-  `pairAttempts` × `pairTimeoutS` di attesa HTTP) non blocca gli heartbeat verso gli altri.
+- **Accoppiamento in task a parte**: 4 task (`PAIR_WORKERS`) sulla stessa coda accoppiano fino a 4 dispositivi
+  insieme; un dispositivo spento non blocca né gli heartbeat né l'accoppiamento degli altri.
 - **Voce ARP statica**: prima di ogni accoppiamento il telecomando registra in lwIP la coppia `ip` → `macAdress`
   di `espDevices.json` (`espDevicesPrepareArp`), cosi' non deve chiedere il MAC in broadcast. Su un hotspot
   del telefono la richiesta ARP in broadcast non arrivava ai dispositivi in modem sleep: l'accoppiamento HTTP
   falliva sempre (nessuna risposta in 7 o 15 s) mentre l'ESP-NOW funzionava; con la voce statica
   l'accoppiamento riesce in 0.2-0.5 s. Per questo `macAdress` deve essere quello giusto (MAC della STA).
+  Finita la richiesta la voce statica viene tolta (`espDevicesReleaseArp`): la tabella ha solo 10 posti.
 - **Tentativi brevi**: dopo il riavvio di un dispositivo il primo tentativo a volte resta bloccato anche se il
   dispositivo e' gia' raggiungibile, mentre una connessione nuova riesce subito: meglio piu' tentativi brevi
   (`pairAttempts` × `pairTimeoutS` = 4 × 5 s) che pochi lunghi.
@@ -424,8 +425,8 @@ Il dispositivo converte il codice nella stringa (`"UP_BUTTON"`) e la passa a `re
 | `heartbeatIdleS` | `15` | intervallo heartbeat a riposo |
 | `missedHeartbeats` | `3` | heartbeat senza ACK prima di considerare il dispositivo non collegato |
 | `rediscoveryS` | `60` | attesa massima tra due tentativi verso un dispositivo non collegato |
-| `pairAttempts` | `4` | tentativi HTTP per dispositivo (il primo contatto dopo l'avvio spesso fallisce) |
-| `pairTimeoutS` | `5` | attesa massima di ogni tentativo HTTP di accoppiamento (minimo 2) |
+| `pairAttempts` | `4` | tentativi HTTP per dispositivo (il primo contatto dopo l'avvio spesso fallisce). Uno alla volta: chi non risponde torna in fondo alla coda, così un dispositivo spento non blocca gli altri |
+| `pairTimeoutS` | `5` | attesa massima di ogni tentativo HTTP di accoppiamento (minimo 2); nel primo tentativo la sola connessione attende al massimo 2 s |
 | `fastRetryS` | `10` | primo nuovo tentativo dopo un accoppiamento senza risposta, poi raddoppia fino a `rediscoveryS` |
 | `longPressS` | `5` | secondi di pressione di SW per disconnettere / riconnettere i dispositivi (fase 5) |
 | `remoteModemSleep` | `true` | modem sleep del telecomando a riposo; `false` = radio sempre accesa |

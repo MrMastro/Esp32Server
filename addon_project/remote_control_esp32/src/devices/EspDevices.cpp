@@ -150,8 +150,10 @@ const std::map<String, EspDeviceState> &espDevicesState()
 // appesantirebbe il firmware, che deve restare sotto lo slot OTA).
 // method "GET" (requestBody ignorato) o "POST" (requestBody JSON).
 static bool httpRequest(const char *method, const String &ip, const char *path, const String &requestBody,
-                        uint32_t timeoutMs, int &statusCode, String &body, String &error)
+                        uint32_t timeoutMs, int &statusCode, String &body, String &error, uint32_t connectTimeoutMs = 0)
 {
+  if (connectTimeoutMs == 0)
+    connectTimeoutMs = timeoutMs;
   IPAddress address;
   if (!address.fromString(ip))
   {
@@ -161,11 +163,11 @@ static bool httpRequest(const char *method, const String &ip, const char *path, 
 
   WiFiClient client;
   uint32_t connectStart = millis();
-  if (!client.connect(address, ESP_DEVICES_HTTP_PORT, timeoutMs))
+  if (!client.connect(address, ESP_DEVICES_HTTP_PORT, connectTimeoutMs))
   {
     // errno qui non è affidabile (resta EINPROGRESS): conta il tempo trascorso
     uint32_t elapsed = millis() - connectStart;
-    if (elapsed + 50 >= timeoutMs)
+    if (elapsed + 50 >= connectTimeoutMs)
       error = "nessuna risposta in " + String(elapsed) + "ms (pacchetti non arrivano o non tornano)";
     else
       error = "connessione rifiutata in " + String(elapsed) + "ms (raggiungibile, porta chiusa)";
@@ -295,7 +297,19 @@ static err_t prepareArpInTcpip(struct tcpip_api_call_data *data)
   return ERR_OK;
 }
 
-bool espDevicesPrepareArp(const String &ip, const String &mac, String &error)
+static err_t releaseArpInTcpip(struct tcpip_api_call_data *data)
+{
+  ArpCall *call = (ArpCall *)data;
+  err_t err = etharp_remove_static_entry(&call->ip);
+  if (err != ERR_OK)
+    return err;
+  struct netif *netif = netif_default;
+  if (netif != nullptr && netif_is_up(netif) && netif->linkoutput != nullptr)
+    sendUnicastArpRequest(netif, &call->ip, &call->mac);
+  return ERR_OK;
+}
+
+static bool fillArpCall(ArpCall &call, const String &ip, const String &mac, String &error)
 {
   IPAddress address;
   if (!address.fromString(ip))
@@ -309,10 +323,25 @@ bool espDevicesPrepareArp(const String &ip, const String &mac, String &error)
     error = "macAdress non valido";
     return false;
   }
-  ArpCall call = {};
   IP4_ADDR(&call.ip, address[0], address[1], address[2], address[3]);
   for (int i = 0; i < 6; i++)
     call.mac.addr[i] = (uint8_t)b[i];
+  return true;
+}
+
+void espDevicesReleaseArp(const String &ip, const String &mac)
+{
+  ArpCall call = {};
+  String error;
+  if (fillArpCall(call, ip, mac, error))
+    tcpip_api_call(releaseArpInTcpip, &call.base);
+}
+
+bool espDevicesPrepareArp(const String &ip, const String &mac, String &error)
+{
+  ArpCall call = {};
+  if (!fillArpCall(call, ip, mac, error))
+    return false;
   err_t err = tcpip_api_call(prepareArpInTcpip, &call.base);
   if (err != ERR_OK)
   {
@@ -333,9 +362,9 @@ bool espDevicesHttpGet(const String &ip, const char *path, uint32_t timeoutMs, i
 }
 
 bool espDevicesHttpPost(const String &ip, const char *path, const String &jsonBody, uint32_t timeoutMs,
-                        int &statusCode, String &responseBody, String &error)
+                        int &statusCode, String &responseBody, String &error, uint32_t connectTimeoutMs)
 {
-  return httpRequest("POST", ip, path, jsonBody, timeoutMs, statusCode, responseBody, error);
+  return httpRequest("POST", ip, path, jsonBody, timeoutMs, statusCode, responseBody, error, connectTimeoutMs);
 }
 
 void espDevicesSetState(const EspDeviceState &state)

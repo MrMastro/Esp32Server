@@ -76,6 +76,7 @@ static void probeDevice(Worker &w, const EspDevice &device)
   int statusCode = 0;
   String body, error;
   bool ok = espDevicesHttpGet(device.ip, PROBE_PATH, PROBE_TIMEOUT_MS, statusCode, body, error);
+  espDevicesReleaseArp(device.ip, device.macAdress);
   recordResult(w, device, ok, "", ok ? "getInfoHello HTTP " + String(statusCode) : "getInfoHello: " + error, error);
   logInfo("[ApiCall] " + device.deviceName + (ok ? " raggiungibile" : " non raggiungibile: " + error));
 }
@@ -94,6 +95,7 @@ static void sendCommand(Worker &w, const EspDevice &device, const String &comman
   w.sent = w.sent + 1;
   bool ok = espDevicesHttpPost(device.ip, API_SEND_COMMAND_PATH, body,
                                w.reachable ? TIMEOUT_REACHABLE_MS : TIMEOUT_UNREACHABLE_MS, statusCode, response, error);
+  espDevicesReleaseArp(device.ip, device.macAdress);
   uint32_t elapsed = millis() - start;
   if (ok)
     w.answered = w.answered + 1;

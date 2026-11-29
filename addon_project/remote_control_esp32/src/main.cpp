@@ -299,7 +299,10 @@ static void printInfo(const String &command)
                            ", mac=" + WiFi.macAddress() + ", rssi=" + String(WiFi.RSSI())
                      : String("")) +
                 ", ota=" + (otaIsEnabled() ? "ON" : "OFF") +
-                ", sd=" + (sdAvailable ? "OK" : "NO");
+                ", sd=" + (sdAvailable ? "OK" : "NO") +
+                // RAM libera adesso, minimo dall'avvio e blocco contiguo piu' grande (limite per nuovi task)
+                ", heap=" + String(ESP.getFreeHeap()) + ", heapMin=" + String(ESP.getMinFreeHeap()) +
+                ", heapBlock=" + String(ESP.getMaxAllocHeap());
   printCommandSuccess(command, info);
 }
 
@@ -764,6 +767,25 @@ static void executeSerialMessage(const String &msg)
   }
 }
 
+// Attesa del monitor seriale all'avvio, solo se alla USB c'e' un PC (pacchetti SOF): con batteria o
+// alimentatore si parte subito. Le prime letture di isPlugged() dopo il reset non sono affidabili, e un PC
+// impiega qualche centinaio di ms a riconoscere la porta: si decide tra 100 e 500 ms.
+static void waitSerialMonitor()
+{
+  const uint32_t IGNORE_MS = 100, DETECT_MS = 500;
+  uint32_t start = millis();
+  bool plugged = false;
+  while (millis() - start < BOOT_SERIAL_WAIT_MS)
+  {
+    uint32_t elapsed = millis() - start;
+    if (elapsed >= IGNORE_MS && HWCDC::isPlugged())
+      plugged = true;
+    if (elapsed >= DETECT_MS && !plugged)
+      return;
+    delay(10);
+  }
+}
+
 static void startTasks();        // definita sotto, insieme ai task
 static void startSdModeTasks();  // idem
 
@@ -892,8 +914,9 @@ void setup()
 
   // Dopo ogni reset la porta USB del C6 sparisce e ricompare: il monitor seriale impiega
   // qualche secondo a ricollegarsi e ciò che viene stampato prima va perso (Windows lo legge
-  // e lo scarta). Si attende BOOT_SERIAL_WAIT_MS prima del log di avvio (0 = nessuna attesa).
-  delay(BOOT_SERIAL_WAIT_MS);
+  // e lo scarta). Si attende BOOT_SERIAL_WAIT_MS prima del log di avvio (0 = nessuna attesa),
+  // ma solo se alla USB e' collegato un PC.
+  waitSerialMonitor();
 
   // 2) microSD + impostazioni generali (default se SD o file mancano).
   //    Come nel progetto principale, la prima cosa stampata è la configurazione caricata.
@@ -941,7 +964,8 @@ void setup()
   wifiStatus = wifiBegin(settings);
   displayMessage(wifiStatus.fallbackToAp ? "AP (fallback)" : communicationModeEnumToString(wifiStatus.activeMode),
                  wifiStatus.ip);
-  delay(1500);
+  if (wifiStatus.fallbackToAp)
+    delay(1500); // solo l'avviso del ripiego in AP: l'IP si vede gia' nella schermata principale
 
   if (sdModeRequested)
   {

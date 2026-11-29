@@ -71,7 +71,8 @@ void espDevicesSetState(const EspDeviceState &state);
 
 // POST http://<ip><path> con body JSON (bloccante, fino a timeoutMs). false + error se non c'e' risposta HTTP.
 bool espDevicesHttpPost(const String &ip, const char *path, const String &jsonBody, uint32_t timeoutMs,
-                        int &statusCode, String &responseBody, String &error);
+                        int &statusCode, String &responseBody, String &error, uint32_t connectTimeoutMs = 0);
+// connectTimeoutMs: attesa massima della sola connessione (0 = timeoutMs)
 
 // GET http://<ip><path> (bloccante, fino a timeoutMs). false + error se non c'e' risposta HTTP.
 bool espDevicesHttpGet(const String &ip, const char *path, uint32_t timeoutMs, int &statusCode, String &responseBody, String &error);
@@ -83,6 +84,11 @@ bool espDevicesHttpGet(const String &ip, const char *path, uint32_t timeoutMs, i
 //    non lo conosce, e chiederlo in broadcast fallirebbe) e puo' rispondere subito.
 // Va chiamata con il WiFi collegato; ripeterla aggiorna la voce. false + error se qualcosa non riesce.
 bool espDevicesPrepareArp(const String &ip, const String &mac, String &error);
+
+// Da chiamare finita la richiesta HTTP: la tabella ARP di lwIP ha solo 10 posti e le voci statiche non scadono
+// mai, quindi con molti dispositivi non ne resterebbero per il gateway e il PC. La voce statica viene tolta e una
+// richiesta unicast la fa tornare come voce normale (sostituibile), utile per chiudere la connessione.
+void espDevicesReleaseArp(const String &ip, const String &mac);
 
 // Richiesta ARP "chi ha ip?" in unicast a mac. Solo dal thread di lwIP (tcpip_api_call). ip = ip4_addr_t*
 bool espDevicesSendUnicastArp(struct netif *netif, const void *ip, const struct eth_addr *mac);
