@@ -104,7 +104,7 @@ export default class Esp32ConnectionService {
             this.linkedDeviceSearch = found;
         } else {
             const known: Esp32Model[] = this.localStorageService.getEsp32InfoDeviceMem() || [];
-            this.linkedDeviceSearch = known.map((d) => Object.assign(d, { connectionState: ConnectionInfo.OFFLINE, active: false }));
+            this.linkedDeviceSearch = known.map((d) => this.applyState(d, ConnectionInfo.OFFLINE));
         }
         this.localStorageService.setEsp32InfoDeviceMem(this.linkedDeviceSearch);
     }
@@ -131,16 +131,20 @@ export default class Esp32ConnectionService {
         return this.linkedDeviceSearch;
     }
 
-    setSingleDeviceOffline(espConnection: Pick<Esp32Model, "infoConnection">) {
-        let updateList = this.localStorageService.getEsp32InfoDeviceMem();
-        updateList.forEach((esp32: { infoConnection: { macAdress: any; }; connectionState: string; active: boolean; }, i: any) => {
-            if (esp32.infoConnection.macAdress == espConnection.infoConnection?.macAdress) {//confronto su mac adress perchè è univoco
-                esp32.connectionState = ConnectionInfo.OFFLINE;
-                esp32.active = false;
-            }
-        });
-        this.linkedDeviceSearch = updateList;
-        this.localStorageService.setEsp32InfoDeviceMem(this.linkedDeviceSearch);
+    setDeviceState(device: Esp32Model, state: string) {
+        const list: Esp32Model[] = this.localStorageService.getEsp32InfoDeviceMem() || [];
+        list.filter((d) => d.infoConnection?.macAdress === device.infoConnection?.macAdress) //confronto su mac adress perchè è univoco
+            .forEach((d) => this.applyState(d, state));
+        this.linkedDeviceSearch = list;
+        this.localStorageService.setEsp32InfoDeviceMem(list);
+    }
+
+    // Un dispositivo disconnesso perde la selezione, ma l'utente può rimetterla per ritentare.
+    // Tornare online non la rimette: potrebbe averla tolta l'utente.
+    private applyState(device: Esp32Model, state: string) {
+        device.connectionState = state;
+        if (state === ConnectionInfo.OFFLINE) device.active = false;
+        return device;
     }
 
     async updateStatusDevices() {
@@ -155,8 +159,7 @@ export default class Esp32ConnectionService {
             } catch {
                 // dispositivo non raggiungibile
             }
-            esp32.active = info !== null;
-            esp32.connectionState = info !== null ? ConnectionInfo.ONLINE : ConnectionInfo.OFFLINE;
+            this.applyState(esp32, info !== null ? ConnectionInfo.ONLINE : ConnectionInfo.OFFLINE);
             if (info !== null) {
                 esp32.infoConnection = info; // aggiorno l'esp 32 se ha cambiato le info di connessione
             }

@@ -27,17 +27,16 @@
     <div class="panelConnections d-flex dark justify-content-center"
       style="width: auto; --bs-body-bg: #2b3035; background: var(--bs-body-bg); min-width: auto;">
       <div class="d-flex d-lg-flex flex-column align-items-center justify-content-center align-items-center"
-        style="margin: 10px;">
+        style="margin: 10px; flex: 1; min-width: 0;">
 
         <template v-if="connections.length > 0">
           <div v-for="(esp32, index) in connections" :key="index"
-            class="esp32PanelConnection d-flex justify-content-between align-items-center esp32PanelConnection">
+            class="esp32PanelConnection deviceRow d-flex align-items-center">
             <input type="checkbox" class="elementEsp32" style="width: 25px; height: 25px;" :checked="esp32.active"
-              :disabled="esp32.connectionState === OFFLINE"
               @change="$emit('toggle-connection', esp32, $event.target.checked)" />
             <span class="ms-2 elementEsp32" :class="'indicator-' + esp32.connectionState"
               style="width: 15px; height: 15px; border-radius: 50%; margin-right: 5px;"></span>
-            <span class="text-start" style="width: 140px;">{{ esp32.infoConnection.deviceName }}</span>
+            <span class="deviceName text-start">{{ esp32.infoConnection.deviceName }}</span>
             <svg class="bi bi-tools border rounded-circle" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em"
               fill="currentColor" viewBox="0 0 16 16" style="width: 25px; height: 25px;"
               @click="$emit('info-click', esp32)">
@@ -84,7 +83,6 @@
 
 <script setup>
 import { ref } from 'vue'
-import { ConnectionInfo } from '../models/Esp32Model'
 
 // connections: array di { infoConnection, connectionState, active, espConnection }
 // sostituisce l'array interno this.arrayConnections dell'originale, che
@@ -95,8 +93,6 @@ const props = defineProps({
   debugMessage: { type: String, default: '' },
 })
 const emit = defineEmits(['toggle-connection', 'info-click', 'update-status', 'search', 'advanced-search'])
-
-const OFFLINE = ConnectionInfo.OFFLINE
 
 const advancedSearchMode = ref(false)
 const ipInput = ref('')
@@ -148,3 +144,23 @@ function onIpInput() {
 }
 
 </script>
+
+<style scoped>
+.deviceRow {
+  width: 100%;
+  max-width: 300px;
+  padding: 0 2px;
+}
+/* solo il nome si adatta: casella, stato e icona non si restringono */
+.deviceRow > * {
+  flex: none;
+}
+.deviceRow > .deviceName {
+  flex: 1;
+  min-width: 0;
+  margin: 0 6px;
+  font-size: 0.9rem;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+</style>

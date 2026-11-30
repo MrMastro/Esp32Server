@@ -93,9 +93,10 @@ export const useEsp32Connections = (ui: ControllerUi) => {
     storage.setEsp32InfoDeviceMem(connections.value)
   }
 
-  // Dispositivi a cui inviare i comandi: online e con la casella selezionata.
-  const getActive = () => connections.value.filter((d) => d.active && d.connectionState === ConnectionInfo.ONLINE)
-  const setOffline = (device: Esp32Model) => service.setSingleDeviceOffline(device)
+  // I comandi vanno a tutti i dispositivi selezionati, anche offline: ogni invio è un nuovo tentativo.
+  const getActive = () => connections.value.filter((d) => d.active)
+  const setOnline = (device: Esp32Model, online: boolean) =>
+    service.setDeviceState(device, online ? ConnectionInfo.ONLINE : ConnectionInfo.OFFLINE)
 
-  return { connections, search, advancedSearch, updateStatus, updateStatusInBackground, toggle, run, notify, getActive, setOffline }
+  return { connections, search, advancedSearch, updateStatus, updateStatusInBackground, toggle, run, notify, getActive, setOnline }
 }

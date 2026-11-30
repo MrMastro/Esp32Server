@@ -15,7 +15,7 @@ const FrontEndMessage = (() => {
     const noLocalNetwork = "Rete locale non trovata: collegati al Wi-Fi, oppure tieni premuta la lente per cercare da un indirizzo IP";
     const localNetworkDenied = "Per cercare i dispositivi consenti all'app l'accesso alla rete locale nelle impostazioni di Android";
     const ipNotPrivate = "Inserisci un indirizzo IP di una rete locale";
-    const noActiveDevice = "Devi prima avere un dispositivo online e selezionato";
+    const noActiveDevice = "Devi prima selezionare almeno un dispositivo";
     const noEffects = "Il dispositivo non ha restituito nessun effetto";
     const genericError = "Errore Generico";
     
