@@ -108,7 +108,7 @@ const alertViewRef = ref(null);
 const esp32 = useEsp32Connections({
   showWait: () => waitViewRef.value?.show(),
   hideWait: async () => { await waitViewRef.value?.hide(); },
-  alert: (title, message) => alertViewRef.value?.alert(title, message),
+  alert: (title, message, items) => alertViewRef.value?.alert(title, message, items),
 });
 
 const { connections, search, advancedSearch, updateStatus, updateStatusInBackground, toggle } = esp32;

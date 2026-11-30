@@ -8,11 +8,18 @@ import LocalStorageService from '../services/LocalStorageService'
 
 const PRIVATE_IP = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/
 
+// Esito di un comando su un dispositivo.
+export interface DeviceResult {
+  name: string
+  ok: boolean
+  text: string
+}
+
 interface ControllerUi {
   showWait(): void
   // si risolve quando la finestra di attesa è chiusa
   hideWait(): Promise<void>
-  alert(title: string, message: string): void
+  alert(title: string, message: string, items?: DeviceResult[]): void
 }
 
 // Ricerca e stato degli ESP32. Login e impostazioni arrivano con la tappa 4.
@@ -23,11 +30,11 @@ export const useEsp32Connections = (ui: ControllerUi) => {
   const connections = ref<Esp32Model[]>(load())
   let busy = false
   let background: Promise<void> | null = null
-  let pendingAlert: [string, string] | null = null
+  let pendingAlert: [string, string, DeviceResult[]] | null = null
 
   // Gli avvisi si mostrano dopo la chiusura della finestra di attesa: due modali insieme si disturbano.
-  const notify = (title: string, message: string) => {
-    pendingAlert = [title, message]
+  const notify = (title: string, message: string, items: DeviceResult[] = []) => {
+    pendingAlert = [title, message, items]
   }
   const alertError = (message: string) => notify(FrontEndMessage.titleError, message)
 

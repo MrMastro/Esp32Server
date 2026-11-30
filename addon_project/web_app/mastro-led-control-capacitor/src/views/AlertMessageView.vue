@@ -7,7 +7,16 @@
           <button class="btn-close" type="button" aria-label="Close" data-bs-dismiss="modal"></button>
         </div>
         <div class="modal-body">
-          <p style="margin-bottom: 0px; white-space: pre-line;">{{ message }}</p>
+          <p v-if="message" class="mb-0">{{ message }}</p>
+          <ul v-if="items.length" class="list-unstyled mb-0 text-start">
+            <li v-for="(item, index) in items" :key="index" class="resultRow d-flex align-items-start">
+              <span class="resultIcon" :class="item.ok ? 'bg-success' : 'bg-danger'" aria-hidden="true">{{ item.ok ? '✓' : '✕' }}</span>
+              <div class="resultText">
+                <div class="fw-bold">{{ item.name }}</div>
+                <div class="small">{{ item.text }}</div>
+              </div>
+            </li>
+          </ul>
         </div>
         <div class="modal-footer">
           <button class="btn btn-light" type="button" data-bs-dismiss="modal">Close</button>
@@ -30,6 +39,7 @@ const props = defineProps({
 
 const title = ref(props.initialTitle)
 const message = ref(props.initialMessage)
+const items = ref([]) // esito per dispositivo: { name, ok, text }
 const modalRef = ref(null)
 let modalInstance = null
 
@@ -40,9 +50,10 @@ onBeforeUnmount(() => {
   modalInstance?.dispose()
 })
 
-function alertMsg(newTitle, newMessage) {
+function alertMsg(newTitle, newMessage, newItems = []) {
   title.value = newTitle
   message.value = newMessage
+  items.value = newItems
   modalInstance?.show()
 }
 
@@ -56,3 +67,32 @@ function hide() {
 
 defineExpose({ alert: alertMsg, show, hide })
 </script>
+
+<style scoped>
+.resultRow {
+  padding: 10px 0;
+}
+.resultRow + .resultRow {
+  border-top: 1px solid var(--bs-border-color);
+}
+.resultIcon {
+  flex: 0 0 28px;
+  height: 28px;
+  margin-right: 12px;
+  border-radius: 50%;
+  color: white;
+  font-weight: bold;
+  line-height: 28px;
+  text-align: center;
+}
+/* il CSS globale centra il testo di ogni div */
+.resultText,
+.resultText > div {
+  text-align: left !important;
+}
+.resultText {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+</style>

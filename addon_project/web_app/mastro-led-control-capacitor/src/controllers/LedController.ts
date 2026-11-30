@@ -49,7 +49,8 @@ export const useLedCommands = ({ run, notify, getActive, setOffline }: Connectio
       results.filter((r) => r.offline).forEach((r) => setOffline(r.device))
       notify(
         results.every((r) => r.ok) ? FrontEndMessage.titleSuccess : FrontEndMessage.titleError,
-        results.map((r) => `${nameOf(r.device)}: ${r.text}`).join('\n'),
+        '',
+        results.map((r) => ({ name: nameOf(r.device), ok: r.ok, text: r.text })),
       )
     })
 
@@ -63,7 +64,7 @@ export const useLedCommands = ({ run, notify, getActive, setOffline }: Connectio
       } catch (error) {
         console.error(nameOf(device), error)
         if (error instanceof NoConnectException) setOffline(device)
-        notify(FrontEndMessage.titleError, `${nameOf(device)}: ${errorMessage(error)}`)
+        notify(FrontEndMessage.titleError, '', [{ name: nameOf(device), ok: false, text: errorMessage(error) }])
       }
     })
 
