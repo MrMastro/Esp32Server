@@ -1,0 +1,37 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Telefono (USB)",
+      "request": "attach",
+      "type": "chrome",
+      "webRoot": "${workspaceFolder}",
+      "skipFiles": [
+        "<node_internals>/**",
+        "${workspaceFolder}/node_modules/**"
+      ],
+      "address": "127.0.0.1",
+      "port": 9333,
+      "urlFilter": "http://localhost:5173/*",
+      "restart": false,
+      "timeout": 30000,
+      "preLaunchTask": "Prepara telefono"
+    },
+    {
+      "name": "PC (Chrome)",
+      "request": "launch",
+      "type": "chrome",
+      "webRoot": "${workspaceFolder}",
+      "skipFiles": [
+        "<node_internals>/**",
+        "${workspaceFolder}/node_modules/**"
+      ],
+      "url": "http://localhost:5173",
+      "userDataDir": true,
+      "runtimeArgs": [
+        "--window-size=430,900"
+      ],
+      "preLaunchTask": "Vite"
+    }
+  ]
+}

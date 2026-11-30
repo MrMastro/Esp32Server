@@ -18,22 +18,26 @@ import { Modal } from 'bootstrap'
 
 const modalRef = ref(null)
 let modalInstance = null
+let hideTimer = null
 
 onMounted(() => {
   modalInstance = new Modal(modalRef.value)
 })
 onBeforeUnmount(() => {
+  clearTimeout(hideTimer)
   modalInstance?.dispose()
 })
 
 function show() {
+  clearTimeout(hideTimer)
   modalInstance?.show()
 }
 
 function hide() {
   // Stesso ritardo di 1 secondo prima di nascondere presente nell'originale
   // (il commento originale parlava di "5 secondi" ma il valore era 1000ms).
-  setTimeout(() => {
+  clearTimeout(hideTimer)
+  hideTimer = setTimeout(() => {
     modalInstance?.hide()
   }, 1000)
 }

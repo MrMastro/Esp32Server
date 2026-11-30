@@ -1,28 +1,27 @@
-import HttpUtils from '../utils/HttpUtils';
-import IpV4StringUtils from '../utils/IpV4StringUtils';
+import HttpUtils, { useDevProxy } from '../utils/HttpUtils';
+import IpV4StringUtils, { type LocalNetwork } from '../utils/IpV4StringUtils';
 import ConstantApiList from '../constants/apiList';
 import LocalStorageService from './LocalStorageService';
 import InfoEsp32Model from '../models/InfoEsp32Model';
 import TextUtils from '../utils/TextUtils';
 import { ConnectionInfo, Esp32Model } from '../models/Esp32Model';
 
-// Restituisce l'IPv4 del telefono sulla rete locale, null se non disponibile.
-// L'implementazione nativa Android arriva con la tappa "Rete".
-export type LocalIpProvider = () => Promise<string | null>;
+// Restituisce le reti locali: più di una se, per esempio, Wi-Fi e hotspot sono attivi insieme.
+export type NetworkProvider = () => Promise<LocalNetwork[]>;
 
 type DeviceFoundCallback = (device: Esp32Model) => void;
 
 // Richieste contemporanee durante la scansione della rete.
-const MAX_PARALLEL_REQUESTS = 32;
+const MAX_PARALLEL_REQUESTS = 64;
 
 export default class Esp32ConnectionService {
-    private referenceHost: string | null = null;
+    private networks: LocalNetwork[] = [];
     private linkedDeviceSearch: Esp32Model[] = [];
     private localStorageService = new LocalStorageService();
-    private getLocalIp: LocalIpProvider;
+    private getNetworks: NetworkProvider;
 
-    constructor(getLocalIp: LocalIpProvider = async () => null) {
-        this.getLocalIp = getLocalIp;
+    constructor(getNetworks: NetworkProvider = async () => []) {
+        this.getNetworks = getNetworks;
     }
 
     getIP() {
@@ -30,12 +29,13 @@ export default class Esp32ConnectionService {
     }
 
     async setLocalIP() {
-        this.referenceHost = await this.getLocalIp();
-        this.localStorageService.setLocalIp(this.referenceHost);
+        this.networks = await this.getNetworks();
+        this.localStorageService.setLocalIp(this.networks[0]?.ip ?? null);
     }
 
     private async askInfo(ip: string): Promise<InfoEsp32Model | null> {
-        const response = await HttpUtils.getCustom(ip, ConstantApiList.getInfoEsp32Hello, '', ConstantApiList.timeoutForSearchtMs);
+        const response = await HttpUtils.getCustom(ip, ConstantApiList.getInfoEsp32Hello, '', ConstantApiList.timeoutForSearchtMs,
+            useDevProxy ? ConstantApiList.connectTimeoutForSearchDevMs : ConstantApiList.timeoutForSearchtMs);
         let data = response.data;
         if (typeof data === "string") {
             if (!TextUtils.isJSON(data)) return null;
@@ -44,48 +44,66 @@ export default class Esp32ConnectionService {
         return InfoEsp32Model.createModel(data);
     }
 
-    async setLinkedDeviceSearch(callBackWhenDeviceFound: DeviceFoundCallback | null = null) {
+    // Restituisce false se non c'è nessuna rete da cercare.
+    async setLinkedDeviceSearch(callBackWhenDeviceFound: DeviceFoundCallback | null = null): Promise<boolean> {
         await this.setLocalIP();
-        if (this.referenceHost) {
-            await this.searchLinkedDevice(this.referenceHost, false, callBackWhenDeviceFound);
-            return;
+        const useKnown = this.networks.length === 0; // nessuna rete rilevata: prova quelle conosciute
+        const known: string[] = this.localStorageService.getIpListKnown() || [];
+        const targets = useKnown ? known.map((ip) => ({ ip, prefix: 24 })) : this.networks;
+        const found: Esp32Model[] = [];
+        const scanned = new Set<string>();
+        for (const network of targets) {
+            // un indirizzo già cercato non si ripete, anche se le reti si sovrappongono
+            const hosts = IpV4StringUtils.getHostsToScan(network).filter((host) => !scanned.has(host));
+            hosts.forEach((host) => scanned.add(host));
+            await this.scanHosts(hosts, found, callBackWhenDeviceFound);
+            if (useKnown && found.length > 0) break; //ho trovato almeno 1 dispositivo nella rete, interrompo
         }
-        // IP locale non disponibile: prova le reti conosciute
-        for (const ip of this.localStorageService.getIpListKnown() || []) {
-            await this.searchLinkedDevice(ip, true, callBackWhenDeviceFound);
-            if (this.linkedDeviceSearch.length > 0) { //ho trovato almeno 1 dispositivo nella rete, interrompo
-                break;
-            }
-        }
+        this.saveSearchResult(found);
+        return targets.length > 0;
     }
 
     async searchLinkedDevice(ipV4: string, addIpToListKnown: boolean, callBackWhenDeviceFound: DeviceFoundCallback | null = null) {
         const found: Esp32Model[] = [];
-        this.linkedDeviceSearch = found;
-        this.localStorageService.setEsp32InfoDeviceMem(found);
+        // a differenza della ricerca automatica, l'IP scritto a mano può essere proprio quello dell'ESP32
+        const hosts = [ipV4, ...IpV4StringUtils.getHostsToScan({ ip: ipV4, prefix: 24 })];
+        await this.scanHosts(hosts, found, callBackWhenDeviceFound);
+        if (addIpToListKnown && found.length > 0) {
+            this.updateIpListKnown(ipV4);
+        }
+        this.saveSearchResult(found);
+    }
 
-        let nextHost = 1;
+    private async scanHosts(hosts: string[], found: Esp32Model[], callBackWhenDeviceFound: DeviceFoundCallback | null) {
+        let next = 0;
         const worker = async () => {
-            while (nextHost < 255) {
-                const address = IpV4StringUtils.getAdressWithIndexHost(ipV4, nextHost++);
+            while (next < hosts.length) {
+                const address = hosts[next++];
                 let info: InfoEsp32Model | null = null;
                 try {
                     info = await this.askInfo(address);
                 } catch {
                     // nessun ESP32 a questo indirizzo
                 }
-                if (info === null) continue;
+                // lo stesso ESP32 può rispondere su due reti: il MAC lo identifica
+                if (info === null || found.some((d) => d.infoConnection?.macAdress === info.macAdress)) continue;
                 const device = new Esp32Model(ConnectionInfo.ONLINE, info);
                 found.push(device);
-                if (addIpToListKnown) {
-                    this.updateIpListKnown(ipV4);
-                }
                 callBackWhenDeviceFound?.(device);
             }
         };
         await Promise.all(Array.from({ length: MAX_PARALLEL_REQUESTS }, worker));
+    }
 
-        this.localStorageService.setEsp32InfoDeviceMem(found);
+    // Una ricerca a vuoto non cancella i dispositivi già noti: li segna solo offline.
+    private saveSearchResult(found: Esp32Model[]) {
+        if (found.length > 0) {
+            this.linkedDeviceSearch = found;
+        } else {
+            const known: Esp32Model[] = this.localStorageService.getEsp32InfoDeviceMem() || [];
+            this.linkedDeviceSearch = known.map((d) => Object.assign(d, { connectionState: ConnectionInfo.OFFLINE, active: false }));
+        }
+        this.localStorageService.setEsp32InfoDeviceMem(this.linkedDeviceSearch);
     }
 
     updateIpListKnown(ip: any) {

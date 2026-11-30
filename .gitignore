@@ -108,6 +108,12 @@ addon_project/web_app/mastro-led-control-cordova/platforms/
 
 # Capacitor (Vue): output generati e file locali
 addon_project/web_app/mastro-led-control-capacitor/dist/
+addon_project/web_app/mastro-led-control-capacitor/release/
+# di .vscode si versiona solo la configurazione di debug
+!addon_project/web_app/mastro-led-control-capacitor/.vscode/
+addon_project/web_app/mastro-led-control-capacitor/.vscode/*
+!addon_project/web_app/mastro-led-control-capacitor/.vscode/launch.json
+!addon_project/web_app/mastro-led-control-capacitor/.vscode/tasks.json
 addon_project/web_app/mastro-led-control-capacitor/.vite/
 addon_project/web_app/mastro-led-control-capacitor/*.tsbuildinfo
 addon_project/web_app/mastro-led-control-capacitor/.idea/

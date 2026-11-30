@@ -60,7 +60,8 @@
 </template>
 
 <script setup>
-import { ref } from 'vue';
+import { onMounted, ref } from 'vue';
+import { useEsp32Connections } from '../controllers/Esp32ConnectionController'
 
 import HeaderView from '../views/HeaderView.vue'
 import Esp32ConnectionView from '../views/Esp32ConnectionView.vue'
@@ -73,18 +74,13 @@ import FooterView from '../views/FooterView.vue'
 
 // Props
 const props = defineProps({
-  connections: Array,
   listEffects: Array,
   initialLedModel: Object
 });
 
 // Emits
 const emit = defineEmits([
-  'toggle-connection',
   'open-login',
-  'update-status',
-  'search',
-  'advanced-search',
   'update-effects',
   'save-initial-effect',
   'clear-initial-effect',
@@ -96,24 +92,8 @@ const emit = defineEmits([
 ]);
 
 // Event handlers
-const onToggleConnection = (connection) => {
-  emit('toggle-connection', connection);
-};
-
 const onOpenLogin = () => {
   emit('open-login');
-};
-
-const onUpdateStatus = (status) => {
-  emit('update-status', status);
-};
-
-const onSearch = (query) => {
-  emit('search', query);
-};
-
-const onAdvancedSearch = (filters) => {
-  emit('advanced-search', filters);
 };
 
 const onUpdateEffects = (effects) => {
@@ -154,6 +134,22 @@ const settingsViewRef = ref(null);
 const loginViewRef = ref(null);
 const waitViewRef = ref(null);
 const alertViewRef = ref(null);
+
+const { connections, search, advancedSearch, updateStatus, toggle } = useEsp32Connections({
+  showWait: () => waitViewRef.value?.show(),
+  hideWait: () => waitViewRef.value?.hide(),
+  alert: (title, message) => alertViewRef.value?.alert(title, message),
+});
+
+const onToggleConnection = (device, active) => toggle(device, active);
+const onUpdateStatus = () => updateStatus();
+const onSearch = () => search();
+const onAdvancedSearch = (ip) => advancedSearch(ip);
+
+// All'avvio aggiorna lo stato dei dispositivi già noti, senza finestra di attesa.
+onMounted(() => {
+  if (connections.value.length > 0) updateStatus(false);
+});
 
 defineExpose({
   settingsViewRef,

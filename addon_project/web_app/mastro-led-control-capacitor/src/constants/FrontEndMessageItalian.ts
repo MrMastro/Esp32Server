@@ -12,6 +12,9 @@ const FrontEndMessage = (() => {
     const unauthorized = "Accesso non autorizzato";
     const unauthorizedWrongCredential = "Impossibile accedere, credenziali errate";
     const unauthorizedRelogin = "Impossibile accedere, prova a rieseguire l'accesso";
+    const noLocalNetwork = "Rete locale non trovata: collegati al Wi-Fi, oppure tieni premuta la lente per cercare da un indirizzo IP";
+    const localNetworkDenied = "Per cercare i dispositivi consenti all'app l'accesso alla rete locale nelle impostazioni di Android";
+    const ipNotPrivate = "Inserisci un indirizzo IP di una rete locale";
     const genericError = "Errore Generico";
     
     return {
@@ -24,6 +27,9 @@ const FrontEndMessage = (() => {
         unauthorized,
         unauthorizedWrongCredential,
         unauthorizedRelogin,
+        noLocalNetwork,
+        localNetworkDenied,
+        ipNotPrivate,
         genericError
     };
 })();

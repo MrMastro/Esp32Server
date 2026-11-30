@@ -11,6 +11,8 @@ const ConstantApiList = (() => {
     // Millisecondi (nella versione Cordova erano secondi)
     const timeoutMs = 15000;
     const timeoutForSearchtMs = 3000;
+    // Solo da PC: Chrome apre poche connessioni per volta, un'attesa breve accorcia la scansione
+    const connectTimeoutForSearchDevMs = 1000;
     const waitWhileEsp32Rebooting = 5000;
     
     return {
@@ -24,6 +26,7 @@ const ConstantApiList = (() => {
         getAvaibleEffects,
         timeoutMs,
         timeoutForSearchtMs,
+        connectTimeoutForSearchDevMs,
         waitWhileEsp32Rebooting
     };
 })();

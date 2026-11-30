@@ -12,6 +12,5 @@
     "resolveJsonModule": true,
     "allowJs": true
   },
-  "include": ["src/**/*", "vite.config.ts", "capacitor.config.ts"],
-  "exclude": ["src/controllers/**"]
+  "include": ["src/**/*", "vite.config.ts", "capacitor.config.ts"]
 }

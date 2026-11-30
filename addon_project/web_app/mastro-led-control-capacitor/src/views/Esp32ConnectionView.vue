@@ -7,7 +7,7 @@
       <svg class="bi bi-search fs-4 border rounded-circle btn btn-dark" xmlns="http://www.w3.org/2000/svg" width="1em"
         height="1em" fill="currentColor" viewBox="0 0 16 16" data-bs-toggle="tooltip" data-bss-tooltip
         title="Cerca dispositivi" style="padding-top: 0px; padding-right: 0px; padding-bottom: 0px; padding-left: 0px;"
-        @click="$emit('search')" @pointerdown="onSearchPointerDown" @pointerup="onSearchPointerUp"
+        @click="onSearchClick" @pointerdown="onSearchPointerDown" @pointerup="onSearchPointerUp"
         @pointerleave="onSearchPointerLeave">
         <path
           d="M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001c.03.04.062.078.098.115l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85a1.007 1.007 0 0 0-.115-.1zM12 6.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0">
@@ -61,7 +61,7 @@
               pattern="^((\d{1,2}|1\d\d|2[0-4]\d|25[0-5])\.){3}(\d{1,2}|1\d\d|2[0-4]\d|25[0-5])$" @input="onIpInput" />
             <svg v-show="ipValid" class="bi bi-search btn btn_svg_icon searchAdvanceEsp32" xmlns="http://www.w3.org/2000/svg"
               fill="currentColor" viewBox="0 0 16 16" style="width: 25px; height: 25px;"
-              @click="changeIp(ipInput)"><!-- "$emit('advanced-search', ipInput)" -->
+              @click="$emit('advanced-search', ipInput)">
               <path
                 d="M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001c.03.04.062.078.098.115l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85a1.007 1.007 0 0 0-.115-.1zM12 6.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0">
               </path>
@@ -94,7 +94,7 @@ const props = defineProps({
   connections: { type: Array, default: () => [] },
   debugMessage: { type: String, default: '' },
 })
-defineEmits(['toggle-connection', 'info-click', 'update-status', 'search', 'advanced-search'])
+const emit = defineEmits(['toggle-connection', 'info-click', 'update-status', 'search', 'advanced-search'])
 
 const OFFLINE = ConnectionInfo.OFFLINE
 
@@ -122,6 +122,10 @@ function onSearchPointerUp() {
     advancedSearchMode.value = false
   }
 }
+// la pressione lunga apre solo il pannello: il click che la segue non avvia la ricerca
+function onSearchClick() {
+  if (!isLongPress) emit('search')
+}
 function onSearchPointerLeave() {
   clearTimeout(pressTimer)
 }
@@ -143,30 +147,4 @@ function onIpInput() {
   }
 }
 
-function changeIp(ip) {
-  console.log("changeIp:"+ip);
-  let test = /^((\d{1,2}|1\d\d|2[0-4]\d|25[0-5])\.){3}(\d{1,2}|1\d\d|2[0-4]\d|25[0-5])$/.test(ip);
-  if (!ip && ip != ipInput.value) {
-    ipLabel.value = "Inserisci un indirizzo ip della rete wifi";
-    ipInput.value = '';
-  }
-  else if (test) {
-    console.log(ipInput.value);
-    // this.ipForAdvancedSearch = this.getFieldIp();
-    // this.setLabelIp("Clicca sulla lente per iniziare la ricerca");
-    // this.buttonAdvancedSearchEsp32Disabled.classList.add("hidden");
-    // this.buttonAdvancedSearchEsp32.classList.remove("hidden");
-    // this.labelIp.classList.add("labelIpRight");
-    // this.labelIp.classList.remove("labelIpWrong");
-    // this.labelIp.classList.remove("labelIpNeutral");
-  } else {
-    ipLabel.value = "Inserisci un indirizzo ip della rete wifi valido";
-    // this.setLabelIp("Inserisci un indirizzo ip della rete wifi valido");
-    // this.buttonAdvancedSearchEsp32Disabled.classList.remove("hidden");
-    // this.buttonAdvancedSearchEsp32.classList.add("hidden");
-    // this.labelIp.classList.remove("labelIpRight");
-    // this.labelIp.classList.remove("labelIpNeutral");
-    // this.labelIp.classList.add("labelIpWrong");
-  }
-}
 </script>

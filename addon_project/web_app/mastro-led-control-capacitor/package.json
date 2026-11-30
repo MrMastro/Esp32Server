@@ -12,9 +12,10 @@
     "build": "npm run typecheck && vite build",
     "preview": "vite preview",
     "android:sync": "npm run build && cap sync android",
-    "android:apk": "npm run android:sync && node scripts/gradle.mjs assembleDebug",
-    "android:install": "npm run android:sync && node scripts/gradle.mjs installDebug",
-    "android:open": "cap open android"
+    "android:open": "cap open android",
+    "android:apk:debug": "npm run android:sync && node scripts/gradle.mjs assembleDebug",
+    "android:debug": "node scripts/debug-android.mjs",
+    "android:release": "node scripts/release-apk.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^9.0.0",

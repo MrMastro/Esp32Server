@@ -1,5 +1,16 @@
 apply plugin: 'com.android.application'
 
+// Versione unica: quella di package.json (1.2.3 -> versionCode 10203)
+def appVersion = new groovy.json.JsonSlurper().parse(file('../../package.json')).version
+def (vMajor, vMinor, vPatch) = appVersion.tokenize('.').collect { it as int }
+
+// Firma release: file locale, mai versionato (vedi README)
+def signingFile = file(System.getenv('RELEASE_SIGNING_FILE') ?: '../release-signing.properties')
+def signingProps = new Properties()
+if (signingFile.exists()) {
+    signingFile.withInputStream { signingProps.load(it) }
+}
+
 def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
 def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
 def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
@@ -8,13 +19,16 @@ def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
 android {
+    buildFeatures {
+        resValues = true
+    }
     namespace = "com.mastroconnect.ledespert"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         applicationId "com.mastroconnect.ledespert"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode vMajor * 10000 + vMinor * 100 + vPatch
+        versionName appVersion
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -22,8 +36,27 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        if (signingFile.exists()) {
+            release {
+                storeFile file(signingProps['storeFile'])
+                storePassword signingProps['storePassword']
+                keyAlias signingProps['keyAlias']
+                keyPassword signingProps['keyPassword']
+            }
+        }
+    }
     buildTypes {
+        debug {
+            // Installabile accanto alla release e alla versione Cordova
+            applicationIdSuffix ".debug"
+            resValue "string", "app_name", "LedEspert Debug"
+            resValue "string", "title_activity_main", "LedEspert Debug"
+        }
         release {
+            signingConfig signingConfigs.findByName('release')
+            resValue "string", "app_name", "LedEspert"
+            resValue "string", "title_activity_main", "LedEspert"
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
@@ -42,6 +75,16 @@ dependencies {
 }
 
 apply from: 'capacitor.build.gradle'
+
+// Una release non deve mai puntare al server di sviluppo.
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
+    doFirst {
+        def cfg = file('src/main/assets/capacitor.config.json')
+        if (cfg.exists() && new groovy.json.JsonSlurper().parse(cfg).server?.url) {
+            throw new GradleException('Configurazione di debug attiva: usa "npm run android:release".')
+        }
+    }
+}
 
 try {
     def servicesJSON = file('google-services.json')
