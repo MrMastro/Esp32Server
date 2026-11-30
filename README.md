@@ -29,7 +29,10 @@ Note:
 - **non c'è password** (Windows rifiuta di default l'autenticazione semplice su HTTP non cifrato): finché
   la modalità è attiva i file, comprese le password in `settings.json`, sono leggibili da chi è sulla rete;
 - serve il servizio Windows **WebClient** (vedi il README del telecomando, sezione "Modalità SD");
-- il server WebDAV è `src/fileMode/FsWebDav.*`, stesso file di `addon_project/remote_control_esp32/src/storage/FsWebDav.*`
+- salvataggio: il file viene ricevuto come `<nome>.davtmp` e sostituisce l'originale solo quando è arrivato per
+  intero; se il trasferimento si interrompe o la memoria è piena resta la versione di prima. Serve quindi spazio
+  libero per due copie del file (LittleFS: 128 KB in tutto). Un `.davbak` rimasto contiene la versione precedente;
+- il server WebDAV è `src/fileMode/FsWebDav.*`, stessa base (il salvataggio è adattato a LittleFS) di `addon_project/remote_control_esp32/src/storage/FsWebDav.*`
   (tenerli allineati).
 
 RoadMap:

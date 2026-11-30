@@ -541,6 +541,61 @@ private:
   bool putOk = false;
   bool putExisted = false;
 
+  static constexpr const char *PUT_TMP_SUFFIX = ".davtmp"; // in ricezione
+  static constexpr const char *PUT_BAK_SUFFIX = ".davbak"; // contenuto di un file che Windows ha appena svuotato
+
+  static size_t sizeOf(const String &path)
+  {
+    if (!DAVFS.exists(path)) // open() su un file che manca scriverebbe un errore nel log
+      return 0;
+    File f = DAVFS.open(path, FILE_READ);
+    size_t size = f ? f.size() : 0;
+    if (f)
+      f.close();
+    return size;
+  }
+
+  static void removeIfExists(const String &path)
+  {
+    if (DAVFS.exists(path))
+      DAVFS.remove(path);
+  }
+
+  // File ricevuto per intero: prende il posto dell'originale. false = l'originale e' ancora al suo posto.
+  // Su LittleFS la rinomina su un file esistente lo sostituisce in un colpo solo: anche senza corrente resta
+  // sempre una versione intera, la vecchia o la nuova.
+  bool commitPut(size_t expected)
+  {
+    const String tmp = putPath + PUT_TMP_SUFFIX, bak = putPath + PUT_BAK_SUFFIX;
+    if (!DAVFS.exists(tmp) || sizeOf(tmp) != expected)
+      return false;
+    if (expected == 0 && sizeOf(putPath) > 0)
+    {
+      // Windows, prima di riscrivere un file, puo' svuotarlo con un PUT di 0 byte: il contenuto si mette da parte
+      // finche' non arriva quello nuovo
+      if (!DAVFS.rename(putPath, bak))
+        return false;
+      if (DAVFS.rename(tmp, putPath))
+        return true;
+      DAVFS.rename(bak, putPath);
+      return false;
+    }
+    if (!DAVFS.rename(tmp, putPath))
+      return false;
+    if (expected > 0)
+      removeIfExists(bak);
+    return true;
+  }
+
+  // Ricezione fallita: via il file parziale; se Windows aveva svuotato l'originale, lo si rimette
+  void discardPut()
+  {
+    const String bak = putPath + PUT_BAK_SUFFIX;
+    removeIfExists(putPath + PUT_TMP_SUFFIX);
+    if (DAVFS.exists(bak) && sizeOf(putPath) == 0)
+      DAVFS.rename(bak, putPath);
+  }
+
   // il corpo dei PUT arriva a pezzi in raw(): file grandi senza caricarli in RAM
   bool doCanRaw()
   {
@@ -558,7 +613,8 @@ private:
       if (!uriToPath(uri, putPath) || putPath == "/" || !isDirectory(parentOf(putPath)) || isDirectory(putPath))
         return;
       putExisted = DAVFS.exists(putPath);
-      putFile = DAVFS.open(putPath, FILE_WRITE); // crea o svuota
+      // si scrive su un file a parte: l'originale resta intatto finche' non e' arrivato tutto
+      putFile = DAVFS.open(putPath + PUT_TMP_SUFFIX, FILE_WRITE);
       putOk = (bool)putFile;
       break;
     }
@@ -568,13 +624,24 @@ private:
       break;
     case RAW_END:
       if (putFile)
+      {
         putFile.close();
+        bool written = putOk;
+        putOk = putOk && commitPut(raw.totalSize);
+        if (!putOk)
+        {
+          Serial.println("[WebDAV] ATTENZIONE: " + putPath + (written ? ": sostituzione fallita" : ": scrittura fallita (memoria piena?)") + ", resta la versione di prima");
+          discardPut();
+        }
+      }
       break;
     case RAW_ABORTED:
       if (putFile)
+      {
         putFile.close();
-      if (putOk)
-        DAVFS.remove(putPath); // trasferimento interrotto: niente file a metà
+        Serial.println("[WebDAV] ATTENZIONE: " + putPath + ": trasferimento interrotto a " + String((uint32_t)raw.totalSize) + " byte, resta la versione di prima");
+        discardPut();
+      }
       putOk = false;
       break;
     }
@@ -609,12 +676,14 @@ private:
       // il file è già stato scritto in raw()
       if (server.clientContentLength() == 0 && !putOk)
       {
-        // PUT vuoto (Windows crea così i file nuovi): raw() non viene chiamato
+        // PUT vuoto (Windows crea così i file nuovi): di solito lo gestisce raw(), qui si arriva solo se e' fallito
+        // o se il core non l'ha chiamata. Un file con del contenuto non si svuota.
         File f;
         if (path != "/" && isDirectory(parentOf(path)) && !isDirectory(path))
         {
           putExisted = DAVFS.exists(path);
-          f = DAVFS.open(path, FILE_WRITE);
+          if (!putExisted || sizeOf(path) == 0)
+            f = DAVFS.open(path, FILE_WRITE);
         }
         putOk = (bool)f;
         if (f)
