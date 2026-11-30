@@ -464,7 +464,7 @@ static void handleSearchFinished()
   else if (st.phase == SEARCH_PHASE::CANCELLED)
     printCommandError("search", "annullata, nessuna modifica");
   else
-    printCommandSuccess("search", "trovati " + String(st.found) + ", ip aggiornati " + String(st.updated) +
+    printCommandSuccess("search", "trovati " + String(st.found) + ", aggiornati " + String(st.updated) +
                                       ", nuovi " + String(st.added) + ", non trovati " + String(st.missing) +
                                       (st.saved ? ", file salvato: riavvio" : ", file non modificato"));
   Serial.print(st.report);

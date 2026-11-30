@@ -246,10 +246,18 @@ static bool mergeAndSave(const std::vector<FoundDevice> &found, String &error)
       present = true;
       matched[i] = true;
       String oldIp = item["ip"] | "";
-      if (oldIp != found[i].ip)
+      String oldName = item["deviceName"] | "";
+      // il nome serve all'accoppiamento: se quello nel file e' vecchio il dispositivo risponde 401
+      if (oldIp != found[i].ip || oldName != found[i].name)
       {
-        status.report += "  aggiornato " + found[i].name + " (" + mac + "): " + oldIp + " -> " + found[i].ip + "\n";
+        status.report += "  aggiornato " + found[i].name + " (" + mac + "):";
+        if (oldIp != found[i].ip)
+          status.report += " ip " + oldIp + " -> " + found[i].ip;
+        if (oldName != found[i].name)
+          status.report += " nome " + oldName + " -> " + found[i].name;
+        status.report += "\n";
         item["ip"] = found[i].ip;
+        item["deviceName"] = found[i].name;
         status.updated++;
       }
       else

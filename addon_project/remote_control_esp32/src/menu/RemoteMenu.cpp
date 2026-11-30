@@ -272,7 +272,7 @@ static void drawSearch()
   {
   case SEARCH_PHASE::DONE:
     displayPrintCentered("Trovati: " + String(st.found), 48, 2, RGB565_WHITE);
-    displayPrintCentered("IP aggiornati: " + String(st.updated), 76, 2, st.updated > 0 ? RGB565_GREEN : RGB565_WHITE);
+    displayPrintCentered("Aggiornati: " + String(st.updated), 76, 2, st.updated > 0 ? RGB565_GREEN : RGB565_WHITE);
     displayPrintCentered("Nuovi: " + String(st.added), 104, 2, st.added > 0 ? RGB565_GREEN : RGB565_WHITE);
     displayPrintCentered("Non trovati: " + String(st.missing), 132, 2, st.missing > 0 ? RGB565_ORANGE : RGB565_WHITE);
     if (st.discarded > 0)
