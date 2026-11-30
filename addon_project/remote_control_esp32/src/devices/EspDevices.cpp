@@ -3,6 +3,7 @@
 #include <ArduinoJson.h>
 #include <SD.h>
 #include <WiFi.h>
+#include "storage/SdStorage.h"
 #include <lwip/etharp.h>
 #include <lwip/tcpip.h>
 #include <lwip/priv/tcpip_priv.h> // tcpip_api_call
@@ -106,6 +107,7 @@ bool espDevicesLoad(const char *path, bool sdAvailable, String *info)
     device.macAdress = normalizeMac(item["macAdress"] | "");
     device.color = item["color"] | "";
     device.devicePassword = item["devicePassword"] | "";
+    device.enable = item["enable"] | true;
     if (!hexColorTo565(device.color, device.color565))
       device.color565 = 0xFFFF; // colore mancante o non valido: bianco
     if (device.ip.length() == 0 || device.macAdress.length() == 0)
@@ -367,6 +369,111 @@ bool espDevicesHttpPost(const String &ip, const char *path, const String &jsonBo
   return httpRequest("POST", ip, path, jsonBody, timeoutMs, statusCode, responseBody, error, connectTimeoutMs);
 }
 
+// Scrive su .tmp, rilegge per verifica, poi sostituisce l'originale (che resta come .bak)
+bool espDevicesSaveFile(JsonDocument &doc, String &error)
+{
+  const String path = SD_ESP_DEVICES;
+  const String tmp = path + ".tmp", bak = path + ".bak";
+  File out = SD.open(tmp, FILE_WRITE);
+  if (!out)
+  {
+    error = "scrittura su SD fallita";
+    return false;
+  }
+  size_t written = serializeJsonPretty(doc, out);
+  out.close();
+
+  JsonDocument check;
+  File in = SD.open(tmp, FILE_READ);
+  bool ok = in && written == measureJsonPretty(doc) && !deserializeJson(check, in) &&
+            check.as<JsonVariantConst>() == doc.as<JsonVariantConst>();
+  if (in)
+    in.close();
+  if (!ok)
+  {
+    SD.remove(tmp);
+    error = "verifica del file fallita";
+    return false;
+  }
+
+  if (SD.exists(bak))
+    SD.remove(bak);
+  bool hadOriginal = SD.exists(path);
+  if (hadOriginal && !SD.rename(path, bak))
+  {
+    SD.remove(tmp);
+    error = "backup su SD fallito";
+    return false;
+  }
+  if (!SD.rename(tmp, path))
+  {
+    if (hadOriginal)
+      SD.rename(bak, path); // si rimette l'originale
+    error = "rename su SD fallito";
+    return false;
+  }
+  return true;
+}
+
+bool espDevicesSetEnabled(int index, bool enable, String &error)
+{
+  if (index < 0 || index >= (int)devices.size())
+  {
+    error = "dispositivo non valido";
+    return false;
+  }
+  const String mac = devices[index].macAdress;
+
+  JsonDocument doc;
+  File in = SD.open(SD_ESP_DEVICES, FILE_READ);
+  if (!in)
+  {
+    error = "lettura da SD fallita";
+    return false;
+  }
+  DeserializationError parseError = deserializeJson(doc, in);
+  in.close();
+  if (parseError || !doc.is<JsonArray>())
+  {
+    error = "espDevices.json errato";
+    return false;
+  }
+  bool found = false;
+  for (JsonObject item : doc.as<JsonArray>())
+  {
+    if (normalizeMac(item["macAdress"] | "") != mac)
+      continue;
+    item["enable"] = enable;
+    found = true;
+  }
+  if (!found)
+  {
+    error = "non trovato nel file";
+    return false;
+  }
+  if (doc.overflowed())
+  {
+    error = "memoria insufficiente";
+    return false;
+  }
+  if (!espDevicesSaveFile(doc, error))
+    return false;
+
+  for (EspDevice &device : devices)
+  {
+    if (device.macAdress == mac)
+      device.enable = enable;
+  }
+  EspDeviceState &state = devicesState[mac];
+  state.status = ESP_DEVICE_STATUS::OFFLINE;
+  state.paired = false;
+  state.error = "";
+  state.pairError = "";
+  state.lastCheckMs = 0;
+  stateVersion++; // il pallino compare / scompare
+  return true;
+}
+
 void espDevicesSetState(const EspDeviceState &state)
 {
   EspDeviceState &current = devicesState[state.macAdress];
@@ -406,6 +513,11 @@ String espDevicesStateToJson()
     if (state.error.length() > 0)
       item["error"] = state.error;
     item["paired"] = state.paired;
+    for (const EspDevice &device : devices)
+    {
+      if (device.macAdress == state.macAdress)
+        item["enable"] = (bool)device.enable;
+    }
     if (state.pairError.length() > 0)
       item["pairError"] = state.pairError;
   }

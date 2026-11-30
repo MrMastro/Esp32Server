@@ -46,7 +46,12 @@ void deviceDotsDraw(int16_t centerY, int16_t left, int16_t right)
 {
   shownVersion = espDevicesStateVersion();
 
-  const std::vector<EspDevice> &devices = espDevicesList();
+  std::vector<const EspDevice *> devices; // solo quelli abilitati
+  for (const EspDevice &device : espDevicesList())
+  {
+    if (device.enable)
+      devices.push_back(&device);
+  }
   const std::map<String, EspDeviceState> &states = espDevicesState();
 
   // quanti pallini entrano tra left e right, poi riga centrata in quello spazio
@@ -59,7 +64,7 @@ void deviceDotsDraw(int16_t centerY, int16_t left, int16_t right)
 
   for (int16_t i = 0; i < count; i++)
   {
-    const EspDevice &device = devices[i];
+    const EspDevice &device = *devices[i];
     ESP_DEVICE_STATUS status = ESP_DEVICE_STATUS::OFFLINE;
     auto it = states.find(device.macAdress);
     if (it != states.end())

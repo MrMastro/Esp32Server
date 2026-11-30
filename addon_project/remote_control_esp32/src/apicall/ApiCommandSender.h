@@ -23,6 +23,10 @@ void apiCommandSenderBegin();
 // Restituisce true se la direzione e' stata accodata.
 bool apiCommandSend(J_DIRECTION direction);
 
+// Dispositivo abilitato / disabilitato (espDevicesSetEnabled gia' chiamata): abilitato -> si ricontrolla se e'
+// raggiungibile; disabilitato -> si scartano i comandi in coda. DENTRO il lock, non bloccante.
+void apiDeviceEnableChanged(int index);
+
 // Stato per la seriale (comando devices)
 String apiCommandSenderStatus();
 

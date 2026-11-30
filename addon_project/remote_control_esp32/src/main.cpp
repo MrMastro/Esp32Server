@@ -388,7 +388,10 @@ static std::vector<MenuInfoPage> menuDevicePages()
     mac.toUpperCase();
     auto it = states.find(mac);
     String status = "-", paired = "-", note = "";
-    if (it != states.end())
+    bool enabled = device.enable;
+    if (!enabled)
+      status = "DISATTIVATO";
+    else if (it != states.end())
     {
       const EspDeviceState &state = it->second;
       status = espDeviceStatusToString(state.status);
@@ -402,14 +405,39 @@ static std::vector<MenuInfoPage> menuDevicePages()
     page.rows = {
         {"IP", device.ip},
         {"MAC", device.macAdress},
-        {"STATO", status},
+        {"STATO", status, -1, (uint16_t)(enabled ? RGB565_WHITE : RGB565_ORANGE)},
         {"ACCOPPIATO", paired},
         {"NOTE", note},
         {"COLORE", "", device.color565},
     };
+    page.holdAction = enabled ? "disabilita" : "abilita";
     pages.push_back(page);
   }
   return pages;
+}
+
+// SW tenuto premuto nella lista dei dispositivi (dopo la conferma): abilita / disabilita, con effetto subito
+static bool menuToggleDevice(int index, String &error)
+{
+  if (!sdAvailable)
+  {
+    error = "microSD assente";
+    return false;
+  }
+  if (index < 0 || index >= (int)espDevicesList().size())
+  {
+    error = "dispositivo non valido";
+    return false;
+  }
+  const EspDevice &device = espDevicesList()[index];
+  if (!espDevicesSetEnabled(index, !device.enable, error))
+    return false;
+  if (settings.usesEspNow())
+    wirelessDeviceEnableChanged(index);
+  else
+    apiDeviceEnableChanged(index);
+  logInfo("[Devices] " + device.deviceName + (device.enable ? " abilitato" : " disabilitato"));
+  return true;
 }
 
 // Ricerca dei dispositivi (menu e comando "search")
@@ -1021,6 +1049,7 @@ void setup()
   RemoteMenuCallbacks menuCallbacks;
   menuCallbacks.infoPages = menuInfoPages;
   menuCallbacks.devicePages = menuDevicePages;
+  menuCallbacks.toggleDevice = menuToggleDevice;
   menuCallbacks.usesEspNow = menuUsesEspNow;
   menuCallbacks.switchTransport = menuSwitchTransport;
   menuCallbacks.startSearch = menuStartSearch;
@@ -1175,7 +1204,7 @@ static bool runMenuStep()
     remoteMenuClose();
   }
   else
-    remoteMenuUpdate(menuDirection, swPressed);
+    remoteMenuUpdate(menuDirection, swPressed, joystick.heldMs());
   return !remoteMenuActive();
 }
 

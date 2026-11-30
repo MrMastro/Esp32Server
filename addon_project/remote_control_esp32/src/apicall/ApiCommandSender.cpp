@@ -50,7 +50,7 @@ static void recordResult(Worker &w, const EspDevice &device, bool reachable, con
   w.lastResult = result;
   w.lastMs = millis();
   auto it = espDevicesState().find(device.macAdress);
-  if (it != espDevicesState().end())
+  if (it != espDevicesState().end() && device.enable) // disabilitato durante la chiamata: esito ignorato
   {
     EspDeviceState state = it->second;
     state.status = reachable ? ESP_DEVICE_STATUS::CONNECTED : ESP_DEVICE_STATUS::OFFLINE;
@@ -114,13 +114,19 @@ static void senderTask(void *pvParameters)
   Worker &w = *(Worker *)pvParameters;
   const EspDevice &device = espDevicesList()[w.index]; // la lista non cambia dopo l'avvio
   logInfo("[Task] apiSenderTask avviato per " + device.deviceName);
-  probeDevice(w, device);
+  if (device.enable)
+    probeDevice(w, device);
   while (true)
   {
     CommandItem item;
     if (xQueueReceive(w.queue, &item, portMAX_DELAY) != pdTRUE)
       continue;
-    sendCommand(w, device, String(item.command));
+    if (!device.enable)
+      continue;
+    if (item.command[0] == '\0') // appena abilitato
+      probeDevice(w, device);
+    else
+      sendCommand(w, device, String(item.command));
   }
 }
 
@@ -164,6 +170,8 @@ bool apiCommandSend(J_DIRECTION direction)
   for (int i = 0; i < workerCount; i++)
   {
     Worker &w = workers[i];
+    if (!espDevicesList()[w.index].enable)
+      continue;
     if (xQueueSend(w.queue, &item, 0) != pdTRUE)
     {
       // coda piena (dispositivo lento o spento): si scarta il comando piu' vecchio
@@ -176,6 +184,23 @@ bool apiCommandSend(J_DIRECTION direction)
   return true;
 }
 
+void apiDeviceEnableChanged(int index)
+{
+  for (int i = 0; i < workerCount; i++)
+  {
+    Worker &w = workers[i];
+    if (w.index != index)
+      continue;
+    xQueueReset(w.queue);
+    w.reachable = false;
+    if (espDevicesList()[index].enable)
+    {
+      CommandItem probe = {}; // comando vuoto = getInfoHello
+      xQueueSend(w.queue, &probe, 0);
+    }
+  }
+}
+
 String apiCommandSenderStatus()
 {
   String out = "[ApiCall] modalita' API-CALL (commandTransportMode = API_CALL): POST " API_SEND_COMMAND_PATH "\n";
@@ -184,6 +209,8 @@ String apiCommandSenderStatus()
   for (int i = 0; i < workerCount; i++)
   {
     const Worker &w = workers[i];
+    if (!devices[w.index].enable)
+      continue;
     out += "[ApiCall] " + devices[w.index].deviceName + ": " + (w.reachable ? "raggiungibile" : "non raggiungibile") +
            ", inviati " + String(w.sent) + ", con risposta " + String(w.answered) + ", senza risposta " + String(w.failed) +
            (w.dropped > 0 ? ", scartati (coda piena) " + String(w.dropped) : String("")) +

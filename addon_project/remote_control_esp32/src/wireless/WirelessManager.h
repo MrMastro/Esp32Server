@@ -37,6 +37,10 @@ bool wirelessManagerDisconnected();
 // false se disconnetterebbe (tutti collegati). Per la scritta a schermo. Da chiamare DENTRO il lock.
 bool wirelessManagerLongPressConnects();
 
+// Dispositivo abilitato / disabilitato (espDevicesSetEnabled gia' chiamata): abilitato -> accoppiamento subito;
+// disabilitato -> DISCONNECT solo a lui e sessione tolta. DENTRO il lock, non bloccante.
+void wirelessDeviceEnableChanged(int index);
+
 // Pausa degli accoppiamenti durante la ricerca dei dispositivi: quelli in coda aspettano, la radio resta accesa.
 // Le sessioni gia' collegate (heartbeat) continuano.
 void wirelessManagerSetPaused(bool paused);

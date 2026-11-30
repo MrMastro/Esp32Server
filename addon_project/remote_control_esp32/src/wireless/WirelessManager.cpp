@@ -88,8 +88,8 @@ static bool someDeviceNotConnected()
 {
   for (const EspDevice &device : espDevicesList())
   {
-    if (device.devicePassword.length() == 0)
-      continue; // non configurato: non si collegherebbe comunque
+    if (!device.enable || device.devicePassword.length() == 0)
+      continue; // disabilitato o non configurato: non si collegherebbe comunque
     auto it = espDevicesState().find(device.macAdress);
     if (it == espDevicesState().end() || it->second.status != ESP_DEVICE_STATUS::CONNECTED)
       return true;
@@ -160,7 +160,7 @@ static void resetRetry(int index)
 static bool requestPair(int index)
 {
   if (index < 0 || index >= (int)espDevicesList().size() || pairQueue == nullptr || pairPending[index] ||
-      linkState != LINK_STATE::CONNECTED)
+      !espDevicesList()[index].enable || linkState != LINK_STATE::CONNECTED)
     return false;
   pairPending[index] = true;
   uint8_t i = (uint8_t)index;
@@ -202,7 +202,8 @@ static bool pairDevice(int index, const EspDevice &device)
   PAIR_RESULT result = wirelessPair(device, connectMs, timeoutMs, session, error);
   pairTries[index]++;
   // si ritenta solo se non ha risposto
-  if (result == PAIR_RESULT::UNREACHABLE && pairTries[index] < cfg.pairAttempts && linkState == LINK_STATE::CONNECTED)
+  if (result == PAIR_RESULT::UNREACHABLE && pairTries[index] < cfg.pairAttempts && device.enable &&
+      linkState == LINK_STATE::CONNECTED)
     return true;
 
   switch (result)
@@ -229,9 +230,9 @@ static bool pairDevice(int index, const EspDevice &device)
   state.lastCheckMs = millis();
 
   takeExclusiveExecution();
-  if (linkState != LINK_STATE::CONNECTED)
+  if (linkState != LINK_STATE::CONNECTED || !device.enable)
   {
-    // disconnesso mentre l'accoppiamento era in corso: si scarta (alla connessione se ne fa uno nuovo)
+    // disconnesso (o dispositivo disabilitato) mentre l'accoppiamento era in corso: si scarta (alla connessione se ne fa uno nuovo)
     freeExclusiveExecution();
     return false;
   }
@@ -312,8 +313,8 @@ static void pairingTask(void *pvParameters)
         WiFi.setSleep(false);
         radioSleeping = false;
       }
-      // disconnesso mentre aspettava in coda: si scarta
-      bool again = linkState == LINK_STATE::CONNECTED && pairDevice(index, devices[index]);
+      // disconnesso o disabilitato mentre aspettava in coda: si scarta
+      bool again = linkState == LINK_STATE::CONNECTED && devices[index].enable && pairDevice(index, devices[index]);
       // in coda c'e' sempre posto: al massimo una voce per dispositivo
       if (again && xQueueSend(pairQueue, &index, 0) == pdTRUE)
       {
@@ -561,8 +562,8 @@ static void rediscovery()
   takeExclusiveExecution();
   for (size_t i = 0; i < devices.size() && i < ESP_DEVICES_MAX; i++)
   {
-    if (devices[i].devicePassword.length() == 0)
-      continue; // non configurato: inutile riprovare
+    if (!devices[i].enable || devices[i].devicePassword.length() == 0)
+      continue; // disabilitato o non configurato: inutile riprovare
     auto it = espDevicesState().find(devices[i].macAdress);
     bool paired = it != espDevicesState().end() && it->second.paired;
     if (paired || pairPending[i])
@@ -580,7 +581,7 @@ static void setAllDevicesStatus(ESP_DEVICE_STATUS status, const String &error, c
   for (const EspDevice &device : espDevicesList())
   {
     auto it = espDevicesState().find(device.macAdress);
-    if (it == espDevicesState().end())
+    if (it == espDevicesState().end() || !device.enable)
       continue;
     EspDeviceState state = it->second;
     state.status = status;
@@ -693,7 +694,7 @@ static void startConnectMissing()
   String names;
   for (size_t i = 0; i < devices.size() && i < ESP_DEVICES_MAX; i++)
   {
-    if (devices[i].devicePassword.length() == 0)
+    if (!devices[i].enable || devices[i].devicePassword.length() == 0)
       continue;
     auto it = espDevicesState().find(devices[i].macAdress);
     if (it != espDevicesState().end() && it->second.status == ESP_DEVICE_STATUS::CONNECTED)
@@ -733,6 +734,51 @@ static void handleConnectToggleRequest()
   // DISCONNECTING: si ignora (disconnessione gia' in corso: il suo slider resta a schermo)
 }
 
+// Sessioni dei dispositivi disabilitati: via quando il DISCONNECT e' confermato o il tempo e' scaduto
+static void removeDisabledSessions()
+{
+  takeExclusiveExecution();
+  std::vector<String> macs;
+  for (const auto &entry : wirelessSessions())
+  {
+    const WirelessSession &s = entry.second;
+    if (s.removing && (s.disconnectAcked || (int32_t)(millis() - s.removeAtMs) >= 0))
+      macs.push_back(entry.first);
+  }
+  for (const String &mac : macs)
+    wirelessSessionRemove(mac);
+  freeExclusiveExecution();
+}
+
+void wirelessDeviceEnableChanged(int index)
+{
+  const std::vector<EspDevice> &devices = espDevicesList();
+  if (index < 0 || index >= (int)devices.size() || index >= ESP_DEVICES_MAX)
+    return;
+  const EspDevice &device = devices[index];
+  if (device.enable)
+  {
+    resetRetry(index);
+    requestPair(index); // senza effetto se il telecomando e' disconnesso (pressione lunga di SW)
+    return;
+  }
+  auto &sessions = wirelessSessionsMutable();
+  auto it = sessions.find(device.macAdress);
+  if (it == sessions.end())
+    return;
+  WirelessSession &s = it->second;
+  bool wasLost = s.lost;
+  s.lost = true; // niente piu' heartbeat ne' riaccoppiamenti
+  s.connected = false;
+  s.removing = true;
+  s.disconnectAcked = false;
+  s.removeAtMs = millis() + (wasLost ? 0 : DISCONNECT_ACK_WAIT_MS);
+  if (wasLost)
+    return; // sessione gia' persa: il dispositivo non la riconoscerebbe
+  wirelessLinkSendReliable(s, WIRELESS_PKT_DISCONNECT, DISCONNECT_SEND_WINDOW_MS);
+  radioHoldUntilMs = max(radioHoldUntilMs, millis() + DISCONNECT_ACK_WAIT_MS + ACK_HOLD_MS);
+}
+
 static void wirelessTask(void *pvParameters)
 {
   logInfo("[Task] wirelessTask avviato");
@@ -757,6 +803,7 @@ static void wirelessTask(void *pvParameters)
         startDisconnect();
     }
     finishDisconnectIfDone();
+    removeDisabledSessions();
     // il tempo conta solo a coda di accoppiamento vuota (i tentativi HTTP possono durare piu' di CONNECTING_TIMEOUT_MS)
     if (connectingFeedback && !anyPairPending() &&
         millis() - connectingStartMs >= CONNECTING_TIMEOUT_MS)
@@ -869,7 +916,7 @@ String wirelessManagerStatus()
   const std::vector<EspDevice> &devices = espDevicesList();
   for (size_t i = 0; i < devices.size() && i < ESP_DEVICES_MAX; i++)
   {
-    if (wirelessSessions().count(devices[i].macAdress) > 0 || devices[i].devicePassword.length() == 0 ||
+    if (!devices[i].enable || wirelessSessions().count(devices[i].macAdress) > 0 || devices[i].devicePassword.length() == 0 ||
         linkState != LINK_STATE::CONNECTED)
       continue;
     String when;

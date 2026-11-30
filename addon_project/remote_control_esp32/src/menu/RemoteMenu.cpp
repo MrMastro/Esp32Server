@@ -43,12 +43,18 @@ enum class MENU_SCREEN
   CONNECTION,  // modalita' di connessione cambiata, riavvio in corso
   SEARCH,      // ricerca ESP32: avanzamento e risultato
   INFO,        // pagine di informazioni (voci DISPOSITIVI ESP32 e INFO)
+  DEVICE_TOGGLE, // conferma per abilitare / disabilitare un dispositivo
   ERROR_MESSAGE // messaggio di errore per ERROR_MS, poi torna all'elenco
 };
 
 static const uint32_t SEARCH_REFRESH_MS = 250;
 static const uint32_t ERROR_MS = 2000;
 static const uint32_t INFO_REFRESH_MS = 1000;
+// SW tenuto premuto nella lista dei dispositivi: barra da HOLD_SHOW_MS, conferma a HOLD_MS
+static const uint32_t HOLD_SHOW_MS = 300;
+static const uint32_t HOLD_MS = 1200;
+static const uint32_t HOLD_REFRESH_MS = 50;
+static const uint32_t RELEASE_MIN_MS = 200; // prima di questo tempo un rilascio puo' essere un rimbalzo
 
 static RemoteMenuCallbacks callbacks;
 static bool active = false;
@@ -64,6 +70,10 @@ static uint32_t lastDrawMs = 0;
 static SEARCH_PHASE shownPhase = SEARCH_PHASE::IDLE;
 static bool dirty = true;
 static String errorText = "";
+static bool swArmed = false; // SW premuto in una pagina con holdAction: si decide al rilascio o a HOLD_MS
+static uint32_t swArmedMs = 0;
+static uint32_t heldNowMs = 0;
+static String toggleName = "", toggleAction = "";
 static int lastHorizontal = 0;     // -1 sinistra, +1 destra, 0 nessuna: si scorre solo sul fronte
 
 void remoteMenuBegin(const RemoteMenuCallbacks &cb)
@@ -88,6 +98,7 @@ void remoteMenuOpen()
   selected = 0;
   infoPage = 0;
   lastHorizontal = 0;
+  swArmed = false;
   showScreen(MENU_SCREEN::LIST);
   displaySetOn(true); // il menu si vede anche se lo schermo era spento
   logInfo("[Menu] aperto");
@@ -383,7 +394,7 @@ static void drawInfo()
       value = value.substring(0, rowW / CHAR_W);
     int16_t valueY = y + 10 + (size == 1 ? 4 : 0);
     gfx->setTextSize(size);
-    gfx->setTextColor(RGB565_WHITE);
+    gfx->setTextColor(row.color);
     gfx->setCursor(rowX, valueY);
     gfx->print(value);
     if (row.dotColor >= 0) // pallino colorato dopo il valore (es. colore del dispositivo)
@@ -394,10 +405,41 @@ static void drawInfo()
     }
   }
 
-  String footer = "SW indietro";
-  if (pages.size() > 1)
+  // SW tenuto premuto: barra che si riempie fino alla richiesta di conferma
+  if (swArmed && heldNowMs >= HOLD_SHOW_MS)
+  {
+    const int16_t barX = 10, barY = 220, barW = LCD_WIDTH - 20, barH = 14;
+    gfx->fillRect(0, 194, LCD_WIDTH, LCD_HEIGHT - 194, RGB565_BLACK);
+    displayPrintCentered(page.holdAction, 198, 2, RGB565_YELLOW);
+    gfx->drawRect(barX, barY, barW, barH, RGB565_YELLOW);
+    uint32_t done = min(heldNowMs, HOLD_MS) - HOLD_SHOW_MS;
+    gfx->fillRect(barX + 2, barY + 2, (int32_t)(barW - 4) * done / (HOLD_MS - HOLD_SHOW_MS), barH - 4, RGB565_YELLOW);
+    displayFlush();
+    return;
+  }
+
+  String footer = page.holdAction.length() > 0 ? "SW esci  tieni SW: " + page.holdAction : String("SW indietro");
+  if (pages.size() > 1 && page.holdAction.length() > 0)
+    footer = "< " + footer + " " + String(infoPage + 1) + "/" + String(pages.size()) + " >"; // fino a 39 caratteri
+  else if (pages.size() > 1)
     footer = "<  " + footer + "   " + String(infoPage + 1) + "/" + String(pages.size()) + "  >";
   displayPrintCentered(footer, 228, 1, RGB565_LIGHTGREY);
+  displayFlush();
+}
+
+static void drawDeviceToggle()
+{
+  gfx->fillScreen(RGB565_BLACK);
+  std::vector<String> lines = splitTitle(toggleName);
+  int16_t y = lines.size() == 1 ? 50 : 36;
+  for (const String &line : lines)
+  {
+    displayPrintCentered(line, y, fitSize(line, TITLE_W, 2), RGB565_CYAN);
+    y += 22;
+  }
+  displayPrintCentered(toggleAction + "?", 100, 3, RGB565_YELLOW);
+  displayPrintCentered("SW conferma", 160, 2, RGB565_WHITE);
+  displayPrintCentered("< > annulla", 190, 2, RGB565_LIGHTGREY);
   displayFlush();
 }
 
@@ -475,8 +517,39 @@ static void confirmSelected()
   }
 }
 
-void remoteMenuUpdate(J_DIRECTION direction, bool confirmPressed)
+// Schermata INFO con un'azione su SW tenuto premuto (lista dei dispositivi): rilascio = esce, HOLD_MS = conferma
+static void updateHoldPage(const MenuInfoPage &page, bool confirmPressed, uint32_t now)
 {
+  if (confirmPressed)
+  {
+    swArmed = true;
+    swArmedMs = now;
+    return;
+  }
+  if (!swArmed)
+    return;
+  if (heldNowMs >= HOLD_MS)
+  {
+    swArmed = false;
+    toggleName = page.title;
+    toggleAction = page.holdAction;
+    showScreen(MENU_SCREEN::DEVICE_TOGGLE);
+  }
+  else if (heldNowMs == 0 && now - swArmedMs >= RELEASE_MIN_MS)
+  {
+    swArmed = false;
+    if (now - swArmedMs >= HOLD_SHOW_MS + RELEASE_MIN_MS)
+      dirty = true; // barra gia' visibile e rilasciato prima della fine: ci si ripensa, si resta qui
+    else
+      showScreen(MENU_SCREEN::LIST);
+  }
+  else if (heldNowMs >= HOLD_SHOW_MS && now - lastDrawMs >= HOLD_REFRESH_MS)
+    dirty = true;
+}
+
+void remoteMenuUpdate(J_DIRECTION direction, bool confirmPressed, uint32_t heldMs)
+{
+  heldNowMs = heldMs;
   if (!active)
     return;
 
@@ -526,6 +599,15 @@ void remoteMenuUpdate(J_DIRECTION direction, bool confirmPressed)
   }
 
   case MENU_SCREEN::INFO:
+    if (pagesProvider != nullptr && pagesProvider == callbacks.devicePages && (confirmPressed || swArmed))
+    {
+      std::vector<MenuInfoPage> pages = pagesProvider();
+      if (infoPage < (int)pages.size())
+      {
+        updateHoldPage(pages[infoPage], confirmPressed, now);
+        break; // con SW premuto non si cambia pagina
+      }
+    }
     if (confirmPressed)
     {
       showScreen(MENU_SCREEN::LIST);
@@ -542,6 +624,24 @@ void remoteMenuUpdate(J_DIRECTION direction, bool confirmPressed)
     }
     if (now - lastDrawMs >= INFO_REFRESH_MS)
       dirty = true; // valori aggiornati (RSSI, stato della rete)
+    break;
+
+  case MENU_SCREEN::DEVICE_TOGGLE:
+    if (confirmPressed)
+    {
+      String error = "funzione non disponibile";
+      if (callbacks.toggleDevice != nullptr && callbacks.toggleDevice(infoPage, error))
+      {
+        showScreen(MENU_SCREEN::INFO);
+        break;
+      }
+      logWarning("[Menu] " + toggleAction + " " + toggleName + " non possibile: " + error);
+      errorText = error;
+      screenUntilMs = now + ERROR_MS;
+      showScreen(MENU_SCREEN::ERROR_MESSAGE);
+    }
+    else if (step != 0)
+      showScreen(MENU_SCREEN::INFO);
     break;
 
   case MENU_SCREEN::ERROR_MESSAGE:
@@ -571,6 +671,9 @@ void remoteMenuUpdate(J_DIRECTION direction, bool confirmPressed)
     break;
   case MENU_SCREEN::INFO:
     drawInfo();
+    break;
+  case MENU_SCREEN::DEVICE_TOGGLE:
+    drawDeviceToggle();
     break;
   case MENU_SCREEN::ERROR_MESSAGE:
     drawError();

@@ -132,13 +132,18 @@ void wirelessSendDirection(J_DIRECTION direction)
     // primo movimento dopo una pausa: SESSION_START porta gia' la direzione (applicata appena il dispositivo si sveglia)
     sessionActive = true;
     for (auto &entry : wirelessSessionsMutable())
-      wirelessLinkSendReliable(entry.second, WIRELESS_PKT_SESSION_START, SESSION_START_WINDOW_MS);
+    {
+      if (!entry.second.removing)
+        wirelessLinkSendReliable(entry.second, WIRELESS_PKT_SESSION_START, SESSION_START_WINDOW_MS);
+    }
     return;
   }
 
   for (auto &entry : wirelessSessionsMutable())
   {
     WirelessSession &s = entry.second;
+    if (s.removing)
+      continue; // dispositivo disabilitato
     if (s.pendingType == WIRELESS_PKT_SESSION_START)
       continue; // le ritrasmissioni di SESSION_START portano gia' la direzione attuale
     sendPacket(s, WIRELESS_PKT_DIRECTION, code);

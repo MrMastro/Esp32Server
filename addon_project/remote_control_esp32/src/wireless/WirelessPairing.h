@@ -39,6 +39,10 @@ struct WirelessSession
   uint32_t pendingSentMs = 0;
 
   bool disconnectAcked = false;  // DISCONNECT confermato (fase 5)
+
+  // dispositivo disabilitato: DISCONNECT inviato, la sessione si toglie all'ACK o a removeAtMs (lost = true)
+  bool removing = false;
+  uint32_t removeAtMs = 0;
 };
 
 enum class PAIR_RESULT

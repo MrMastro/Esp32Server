@@ -4,6 +4,7 @@
 #include <Arduino.h>
 #include <map>
 #include <vector>
+#include <ArduinoJson.h>
 
 struct netif;
 struct eth_addr;
@@ -12,13 +13,14 @@ struct eth_addr;
 // Al massimo ESP_DEVICES_MAX dispositivi (quelli in più vengono ignorati).
 // [
 //   { "deviceName": "Esp32Server", "ip": "172.17.252.192", "macAdress": "14:33:5C:02:7B:A0", "color": "#52A3BA",
-//     "devicePassword": "..." },
+//     "devicePassword": "...", "enable": true },
 //   ...
 // ]
 // La lista può essere vuota ([]) o il file assente: in quel caso non ci sono dispositivi.
 // color: colore del pallino a schermo, "#RRGGBB" (se manca o non è valido: bianco)
 // devicePassword: devicePassword del settings.json di quel dispositivo, per l'accoppiamento del
 //                 joystick wireless (se manca il dispositivo viene contattato ma non accoppiato)
+// enable: false = dispositivo disabilitato (se manca: true)
 #define ESP_DEVICES_MAX 10
 
 struct EspDevice
@@ -29,6 +31,9 @@ struct EspDevice
   String color;
   uint16_t color565 = 0xFFFF; // color convertito per il display (RGB565)
   String devicePassword;
+  // false = disabilitato: nessun pallino, nessun accoppiamento ne' comando (resta nella lista del menu e nella
+  // ricerca). Unico campo che cambia dopo l'avvio: si scrive nel lock, gli altri task lo leggono anche fuori.
+  volatile bool enable = true;
 };
 
 // Stato di un dispositivo e pallino a schermo
@@ -65,6 +70,14 @@ const std::vector<EspDevice> &espDevicesList();
 
 // Stato dei dispositivi, con chiave il macAdress (maiuscolo)
 const std::map<String, EspDeviceState> &espDevicesState();
+
+// Abilita / disabilita un dispositivo: salva "enable" in espDevices.json e poi cambia la lista in memoria.
+// false + error (niente cambia) se il file non si puo' aggiornare. DENTRO takeExclusiveExecution(); chi la
+// chiama avvisa poi wirelessDeviceEnableChanged() / apiDeviceEnableChanged().
+bool espDevicesSetEnabled(int index, bool enable, String &error);
+
+// Scrive espDevices.json in sicurezza (.tmp verificato, il precedente resta in .bak). DENTRO il lock.
+bool espDevicesSaveFile(JsonDocument &doc, String &error);
 
 // Aggiorna lo stato condiviso di un dispositivo (chiamare DENTRO takeExclusiveExecution()).
 void espDevicesSetState(const EspDeviceState &state);

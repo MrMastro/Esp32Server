@@ -196,6 +196,7 @@ Lista dei dispositivi conosciuti (ESP32 del progetto principale), compilata a ma
 | `macAdress` | MAC atteso nella risposta: identifica il dispositivo (obbligatorio, maiuscole/minuscole indifferenti) |
 | `color` | Colore del pallino a schermo, `#RRGGBB` (se manca o non è valido: bianco) |
 | `devicePassword` | `devicePassword` del `settings.json` del dispositivo (se manca il dispositivo non viene contattato) |
+| `enable` | `false` = disabilitato: niente pallino, accoppiamento né comandi; resta nella lista del menu (DISATTIVATO) e RICERCA ESP32 ne aggiorna l'`ip`. Se manca: `true` |
 
 I dispositivi vengono contattati **all'avvio, come ultima cosa**, in un task in background (lo schermo resta attivo), direttamente con l'accoppiamento del joystick wireless (`POST http://<ip>/api/v1/remote/pair`, vedi [docs/WIRELESS_JOYSTICK.md](docs/WIRELESS_JOYSTICK.md)): un dispositivo è **online** se risponde, **accoppiato** se accetta `deviceName` e `devicePassword` e il MAC coincide. Chi non risponde viene ritentato una volta (timeout 7 s per tentativo), perché il primo contatto dopo l'avvio spesso fallisce. L'esito è nel log seriale (`[Devices] ...`, `[Wireless] ...`) e nel comando `devices`.
 
@@ -223,7 +224,7 @@ schermata del menu). Mentre il menu è aperto il joystick non comanda i disposit
 | **CONNESSIONE** | passa da ESP-NOW ad API-CALL o viceversa: salva `commandTransportMode` in `main_settings.json` e riavvia, senza conferma. Uscendo da ESP-NOW avvisa i dispositivi collegati (`DISCONNECT`). Se il salvataggio non riesce mostra l'errore e non cambia nulla |
 | **FILE REMOTE** | riavvia in [modalità SD](#modalità-sd-microsd-come-unità-di-rete-webdav) (come il comando `microsd`); senza microSD mostra un errore |
 | **RICERCA ESP32** | cerca i dispositivi sulla rete (ARP + `getInfoHello`) e aggiorna `espDevices.json`: MAC già presente → cambia solo `ip`; MAC nuovo → aggiunto con `devicePassword` vuota (finché non la si compila, in ESP-NOW non si accoppia). Se il file cambia si riavvia dopo 8 secondi (**SW**: subito); la versione precedente resta in `espDevices.json.bak`. **SW** durante la ricerca annulla. Da seriale: `search`, oppure `search,dry` per non salvare |
-| **DISPOSITIVI ESP32** | i dispositivi di `espDevices.json`, uno per pagina (sinistra-destra): nome (su due righe se lungo), IP, MAC, stato (OFFLINE / ONLINE / CONNECTED), accoppiato, eventuale errore e il colore (pallino); **SW** torna al menu |
+| **DISPOSITIVI ESP32** | i dispositivi di `espDevices.json`, uno per pagina (sinistra-destra): nome (su due righe se lungo), IP, MAC, stato (OFFLINE / ONLINE / CONNECTED), accoppiato, eventuale errore e il colore (pallino); **SW** rapido torna al menu; **SW tenuto premuto** (1,2 s) chiede conferma e abilita / disabilita il dispositivo, subito e senza riavvio. Un dispositivo disabilitato mostra DISATTIVATO |
 | **ESCI** | chiude il menu e torna alla schermata normale (come BOOT + SW) |
 
 Il menu c'è solo in modalità `remote_control` con il joystick abilitato.

@@ -206,52 +206,6 @@ static bool parseMac(const String &text, struct eth_addr &mac)
   return true;
 }
 
-// Scrive su .tmp, rilegge per verifica, poi sostituisce l'originale (che resta come .bak)
-static bool writeDevices(JsonDocument &doc, String &error)
-{
-  const String path = SD_ESP_DEVICES;
-  const String tmp = path + ".tmp", bak = path + ".bak";
-  File out = SD.open(tmp, FILE_WRITE);
-  if (!out)
-  {
-    error = "scrittura su SD fallita";
-    return false;
-  }
-  size_t written = serializeJsonPretty(doc, out);
-  out.close();
-
-  JsonDocument check;
-  File in = SD.open(tmp, FILE_READ);
-  bool ok = in && written == measureJsonPretty(doc) && !deserializeJson(check, in) &&
-            check.as<JsonVariantConst>() == doc.as<JsonVariantConst>();
-  if (in)
-    in.close();
-  if (!ok)
-  {
-    SD.remove(tmp);
-    error = "verifica del file fallita";
-    return false;
-  }
-
-  if (SD.exists(bak))
-    SD.remove(bak);
-  bool hadOriginal = SD.exists(path);
-  if (hadOriginal && !SD.rename(path, bak))
-  {
-    SD.remove(tmp);
-    error = "backup su SD fallito";
-    return false;
-  }
-  if (!SD.rename(tmp, path))
-  {
-    if (hadOriginal)
-      SD.rename(bak, path); // si rimette l'originale
-    error = "rename su SD fallito";
-    return false;
-  }
-  return true;
-}
-
 static bool mergeAndSave(const std::vector<FoundDevice> &found, String &error)
 {
   JsonDocument doc;
@@ -326,6 +280,7 @@ static bool mergeAndSave(const std::vector<FoundDevice> &found, String &error)
     item["macAdress"] = found[i].mac;
     item["color"] = "#FFFFFF";
     item["devicePassword"] = "";
+    item["enable"] = true;
     status.added++;
     status.report += "  nuovo " + text;
   }
@@ -337,7 +292,7 @@ static bool mergeAndSave(const std::vector<FoundDevice> &found, String &error)
     error = "memoria insufficiente";
     return false;
   }
-  status.saved = writeDevices(doc, error);
+  status.saved = espDevicesSaveFile(doc, error);
   return status.saved;
 }
 
