@@ -37,6 +37,7 @@ struct Worker
 static Worker workers[ESP_DEVICES_MAX];
 static int workerCount = 0;
 static bool started = false;
+static volatile bool otaPaused = false;
 
 // Esito di una chiamata: campi del worker (letti dal comando devices, che gira DENTRO il lock) e pallino del
 // dispositivo (CONNECTED se ha risposto, OFFLINE con il motivo se no). Prende il lock.
@@ -121,6 +122,8 @@ static void senderTask(void *pvParameters)
     CommandItem item;
     if (xQueueReceive(w.queue, &item, portMAX_DELAY) != pdTRUE)
       continue;
+    while (otaPaused)
+      delay(50);
     if (!device.enable)
       continue;
     if (item.command[0] == '\0') // appena abilitato
@@ -182,6 +185,11 @@ bool apiCommandSend(J_DIRECTION direction)
     }
   }
   return true;
+}
+
+void apiCommandSenderSetOtaPaused(bool paused)
+{
+  otaPaused = paused;
 }
 
 void apiDeviceEnableChanged(int index)

@@ -36,6 +36,7 @@ static uint8_t pairTries[ESP_DEVICES_MAX];         // tentativi gia' fatti nell'
 // Primo tentativo: attesa breve della connessione, cosi' un dispositivo spento non ritarda gli altri.
 // I successivi (dopo che tutti ne hanno avuto uno) aspettano pairTimeoutS: reti lente, modem sleep.
 static const uint32_t FIRST_CONNECT_TIMEOUT_MS = 2000;
+static volatile bool otaPaused = false;            // OTA in corso
 static volatile bool paused = false;               // ricerca dei dispositivi in corso
 static uint32_t lastRediscoveryMs = 0;
 // Nuovi tentativi verso i dispositivi non collegati, uno per dispositivo (indici in espDevicesList()):
@@ -302,7 +303,7 @@ static void pairingTask(void *pvParameters)
     {
       // l'HTTP con il modem sleep attivo su entrambi i lati falliva: radio accesa per tutto l'accoppiamento
       pairingsActive++;
-      while (paused)
+      while (paused || otaPaused)
       {
         pairingsActive--;
         delay(50);
@@ -528,7 +529,7 @@ static void endSessionIfIdle()
 // e mentre si attende un ACK; acceso a riposo (se remoteModemSleep = true).
 static void updateRadioSleep()
 {
-  bool awake = !cfg.remoteModemSleep || wirelessLinkSessionActive() || pairingsActive > 0 || paused ||
+  bool awake = !cfg.remoteModemSleep || wirelessLinkSessionActive() || pairingsActive > 0 || paused || otaPaused ||
                (int32_t)(millis() - radioHoldUntilMs) < 0;
   if (!awake)
   {
@@ -877,6 +878,11 @@ bool wirelessManagerDisconnected()
 bool wirelessManagerLongPressConnects()
 {
   return linkState != LINK_STATE::CONNECTED || someDeviceNotConnected();
+}
+
+void wirelessManagerSetOtaPaused(bool value)
+{
+  otaPaused = value;
 }
 
 void wirelessManagerSetPaused(bool value)

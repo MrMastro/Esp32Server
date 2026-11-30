@@ -10,6 +10,7 @@
 static const uint32_t SESSION_START_WINDOW_MS = 600;
 
 static bool ready = false;
+static volatile bool otaPaused = false;
 static QueueHandle_t rxQueue = nullptr;
 static QueueHandle_t txQueue = nullptr;
 static volatile uint32_t sentCount = 0;      // esp_now_send accettato
@@ -79,6 +80,37 @@ bool wirelessLinkBegin(String &error)
   esp_now_register_recv_cb(onEspNowRecv);
   ready = true;
   return true;
+}
+
+void wirelessLinkPause()
+{
+  if (!ready || otaPaused)
+    return;
+  otaPaused = true;
+  ready = false; // nessun invio
+  esp_now_unregister_send_cb();
+  esp_now_unregister_recv_cb();
+  esp_now_deinit();
+  xQueueReset(rxQueue);
+  xQueueReset(txQueue);
+}
+
+void wirelessLinkResume()
+{
+  if (!otaPaused)
+    return;
+  otaPaused = false;
+  esp_err_t err = esp_now_init();
+  if (err != ESP_OK)
+  {
+    logWarning(String("[Wireless] ESP-NOW non riavviato dopo l'OTA: ") + esp_err_to_name(err));
+    return;
+  }
+  esp_now_register_send_cb(onEspNowSend);
+  esp_now_register_recv_cb(onEspNowRecv);
+  ready = true;
+  for (auto &entry : wirelessSessionsMutable())
+    wirelessLinkAddPeer(entry.second.deviceMac);
 }
 
 void wirelessLinkAddPeer(const uint8_t mac[WIRELESS_MAC_LEN])

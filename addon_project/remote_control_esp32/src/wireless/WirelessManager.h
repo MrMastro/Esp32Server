@@ -45,6 +45,9 @@ void wirelessDeviceEnableChanged(int index);
 // Le sessioni gia' collegate (heartbeat) continuano.
 void wirelessManagerSetPaused(bool paused);
 
+// OTA del telecomando: accoppiamenti sospesi (indipendente dalla pausa della ricerca)
+void wirelessManagerSetOtaPaused(bool paused);
+
 // true mentre almeno un accoppiamento HTTP e' in corso
 bool wirelessManagerPairing();
 

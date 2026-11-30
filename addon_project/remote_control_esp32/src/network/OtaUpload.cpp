@@ -4,9 +4,40 @@
 #include <ArduinoOTA.h>
 #include "BoardPins.h"
 #include "display/Display.h"
+#include "apicall/ApiCommandSender.h"
+#include "wireless/WirelessLink.h"
+#include "wireless/WirelessManager.h"
+#include <WiFi.h>
 
 static bool enabled = false;
 static int lastShownPercent = -1;
+
+// Durante l'OTA niente ESP-NOW, accoppiamenti e chiamate HTTP ai dispositivi: la radio serve solo al caricamento.
+// Schermo, joystick, seriale e heartbeat sono gia' fermi: otaHandle() tiene il lock per tutto il trasferimento.
+static bool otaRunning = false;
+static bool otaPrevSleep = false;
+
+static void otaIsolate()
+{
+  otaRunning = true;
+  wirelessManagerSetOtaPaused(true);
+  apiCommandSenderSetOtaPaused(true);
+  wirelessLinkPause();
+  otaPrevSleep = WiFi.getSleep();
+  WiFi.setSleep(false);
+}
+
+// OTA fallito: riprende tutto. Senza effetto se l'errore e' arrivato prima dell'inizio (es. password)
+static void otaRestore()
+{
+  if (!otaRunning)
+    return;
+  otaRunning = false;
+  WiFi.setSleep(otaPrevSleep);
+  wirelessLinkResume();
+  apiCommandSenderSetOtaPaused(false);
+  wirelessManagerSetOtaPaused(false);
+}
 
 static void drawProgress(int percent)
 {
@@ -36,6 +67,7 @@ void otaBegin(const SettingsModel &settings)
   ArduinoOTA
       .onStart([]()
                {
+                 otaIsolate();
                  logInfo("[OTA] inizio aggiornamento");
                  displaySetOn(true); // l'avanzamento si vede anche se lo schermo era spento
                  lastShownPercent = -1;
@@ -58,6 +90,7 @@ void otaBegin(const SettingsModel &settings)
              })
       .onError([](ota_error_t error)
                {
+                 otaRestore();
                  logWarningf("[OTA] errore %u\n", error);
                  displayMessage("OTA errore", String("codice ") + error);
                  delay(2000);

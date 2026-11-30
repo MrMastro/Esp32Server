@@ -27,6 +27,9 @@ bool apiCommandSend(J_DIRECTION direction);
 // raggiungibile; disabilitato -> si scartano i comandi in coda. DENTRO il lock, non bloccante.
 void apiDeviceEnableChanged(int index);
 
+// OTA del telecomando: nessuna chiamata HTTP finche' e' in pausa
+void apiCommandSenderSetOtaPaused(bool paused);
+
 // Stato per la seriale (comando devices)
 String apiCommandSenderStatus();
 

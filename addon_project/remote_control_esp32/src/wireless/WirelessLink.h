@@ -61,4 +61,9 @@ bool wirelessLinkReceiveTxResult(WirelessTxResult &out);
 String wirelessLinkStats();
 void wirelessLinkCountExpired(); // invio affidabile mai confermato dalla radio entro la finestra
 
+// OTA: ESP-NOW spento fino a Resume, che lo riavvia e registra di nuovo i dispositivi accoppiati. DENTRO il lock.
+// Senza effetto se ESP-NOW non e' avviato.
+void wirelessLinkPause();
+void wirelessLinkResume();
+
 #endif // WIRELESS_LINK_H
