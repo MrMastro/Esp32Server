@@ -2,12 +2,12 @@ const DefaultConstants = (() => {
 
     const defaultEffects = [
         {
-            "name": "CONSTANT_UNIQUE_COLOR",
+            "name": "MULTICOLOR_CONSTANT_EFFECT",
             "minColorsNumber": 1,
-            "maxColorsNumber": 1
+            "maxColorsNumber": 5
         }];
 
-    const defaultEffectOption = "PROGRESSIVE_BAR_UNIQUE_COLOR";
+    const defaultEffectOption = "MULTICOLOR_CONSTANT_EFFECT";
     const defaultApHost = "192.168.4.1";
     const debugApp = true;
 

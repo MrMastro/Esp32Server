@@ -41,7 +41,7 @@
             <input
               v-model.number="deltaT"
               class="form-control-sm d-md-flex justify-content-md-center timingInput"
-              type="number" name="timing" min="50" max="1000" step="1"
+              type="number" name="timing" min="50" max="1000" step="1" @change="fixDeltaT"
               style="max-width: 70px; width: auto; margin-bottom: 10px; margin-right: 5px; margin-left: 5px;"
             />
             <label class="form-label" style="margin-right: 5px; margin-left: 2px;">ms</label>
@@ -111,7 +111,7 @@
 // in fondo al file originale ed è concettualmente competenza di
 // Esp32ConnectionView, non di MainView. Sembra codice morto/residuo di un
 // refactor: non l'ho riportato qui per evitare di duplicare responsabilità.
-import { ref, computed } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import TextUtils from '../utils/TextUtils'
 import LedMainModel from '../models/LedMainModel'
 import GroupColorView from './GroupColorView.vue'
@@ -148,7 +148,32 @@ function onEffectChange() {
   }
 }
 
+// Se l'effetto scelto non è in lista si passa al primo; i limiti dei colori seguono sempre la lista.
+function syncWithList() {
+  const list = props.listEffects
+  const selected = list.find((e) => e.name === effect.value)
+  if (selected) {
+    minColors.value = selected.minColorsNumber
+    maxColors.value = selected.maxColorsNumber
+    groupColorRef.value?.setBound(selected.minColorsNumber, selected.maxColorsNumber)
+    const count = groupColorRef.value?.getColors().length ?? 0
+    const allowed = Math.min(Math.max(count, selected.minColorsNumber), selected.maxColorsNumber)
+    if (allowed !== count) groupColorRef.value?.showColors(allowed)
+  } else if (list.length > 0) {
+    effect.value = list[0].name
+    onEffectChange()
+  }
+}
+onMounted(syncWithList)
+watch(() => props.listEffects, syncWithList)
+
+// Limiti del firmware e dello slider; mentre si digita il valore può essere incompleto.
+function fixDeltaT() {
+  deltaT.value = Math.min(1000, Math.max(50, Math.round(Number(deltaT.value)) || 50))
+}
+
 function getModel() {
+  fixDeltaT()
   return new LedMainModel(
     undefined, // aPConnection: non gestito da questa view, vedi nota sopra
     undefined, // textFieldActualHost: idem

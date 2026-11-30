@@ -7,7 +7,7 @@
           <button class="btn-close" type="button" aria-label="Close" data-bs-dismiss="modal"></button>
         </div>
         <div class="modal-body">
-          <p style="margin-bottom: 0px;">{{ message }}</p>
+          <p style="margin-bottom: 0px; white-space: pre-line;">{{ message }}</p>
         </div>
         <div class="modal-footer">
           <button class="btn btn-light" type="button" data-bs-dismiss="modal">Close</button>

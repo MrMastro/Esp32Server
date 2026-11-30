@@ -1,6 +1,7 @@
 import { ref } from 'vue'
 import FrontEndMessage from '../constants/FrontEndMessageItalian'
-import type { Esp32Model } from '../models/Esp32Model'
+import GenericErrorException from '../exceptions/GenericErrorException'
+import { ConnectionInfo, type Esp32Model } from '../models/Esp32Model'
 import Esp32ConnectionService from '../services/Esp32ConnectionService'
 import LocalNetworkService from '../services/LocalNetworkService'
 import LocalStorageService from '../services/LocalStorageService'
@@ -9,7 +10,8 @@ const PRIVATE_IP = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/
 
 interface ControllerUi {
   showWait(): void
-  hideWait(): void
+  // si risolve quando la finestra di attesa è chiusa
+  hideWait(): Promise<void>
   alert(title: string, message: string): void
 }
 
@@ -20,25 +22,50 @@ export const useEsp32Connections = (ui: ControllerUi) => {
   const load = (): Esp32Model[] => storage.getEsp32InfoDeviceMem() ?? []
   const connections = ref<Esp32Model[]>(load())
   let busy = false
+  let background: Promise<void> | null = null
+  let pendingAlert: [string, string] | null = null
 
-  const alertError = (message: string) => ui.alert(FrontEndMessage.titleError, message)
+  // Gli avvisi si mostrano dopo la chiusura della finestra di attesa: due modali insieme si disturbano.
+  const notify = (title: string, message: string) => {
+    pendingAlert = [title, message]
+  }
+  const alertError = (message: string) => notify(FrontEndMessage.titleError, message)
 
-  // Una sola operazione di rete per volta, anche se la finestra di attesa viene chiusa.
-  const run = async (action: () => Promise<void>, showWait = true) => {
-    if (busy) return
-    busy = true
-    if (showWait) ui.showWait()
+  const execute = async (action: () => Promise<void>) => {
     try {
       if (await LocalNetworkService.ensurePermission()) await action()
       else alertError(FrontEndMessage.localNetworkDenied)
     } catch (error) {
       console.error(error)
-      alertError(FrontEndMessage.genericError)
-    } finally {
-      connections.value = load()
-      busy = false
-      if (showWait) ui.hideWait()
+      alertError(error instanceof GenericErrorException ? error.message : FrontEndMessage.genericError)
     }
+    connections.value = load()
+  }
+
+  const showPendingAlert = () => {
+    if (pendingAlert) ui.alert(...pendingAlert)
+    pendingAlert = null
+  }
+
+  // Una sola operazione per volta, anche se la finestra di attesa viene chiusa.
+  const run = async (action: () => Promise<void>) => {
+    if (busy) return
+    busy = true
+    ui.showWait()
+    await background
+    await execute(action)
+    await ui.hideWait()
+    busy = false
+    showPendingAlert()
+  }
+
+  // Senza finestra di attesa: un'azione dell'utente aspetta che finisca.
+  const runInBackground = (action: () => Promise<void>) => {
+    if (busy || background) return
+    background = execute(action).finally(() => {
+      background = null
+      if (!busy) showPendingAlert()
+    })
   }
 
   const search = () =>
@@ -47,16 +74,21 @@ export const useEsp32Connections = (ui: ControllerUi) => {
     })
 
   const advancedSearch = async (ip: string) => {
-    if (!PRIVATE_IP.test(ip)) return alertError(FrontEndMessage.ipNotPrivate)
+    if (!PRIVATE_IP.test(ip)) return ui.alert(FrontEndMessage.titleError, FrontEndMessage.ipNotPrivate)
     await run(() => service.searchLinkedDevice(ip, true))
   }
 
-  const updateStatus = (showWait = true) => run(() => service.updateStatusDevices(), showWait)
+  const updateStatus = () => run(() => service.updateStatusDevices())
+  const updateStatusInBackground = () => runInBackground(() => service.updateStatusDevices())
 
   const toggle = (device: Esp32Model, active: boolean) => {
     device.active = active
     storage.setEsp32InfoDeviceMem(connections.value)
   }
 
-  return { connections, search, advancedSearch, updateStatus, toggle }
+  // Dispositivi a cui inviare i comandi: online e con la casella selezionata.
+  const getActive = () => connections.value.filter((d) => d.active && d.connectionState === ConnectionInfo.ONLINE)
+  const setOffline = (device: Esp32Model) => service.setSingleDeviceOffline(device)
+
+  return { connections, search, advancedSearch, updateStatus, updateStatusInBackground, toggle, run, notify, getActive, setOffline }
 }

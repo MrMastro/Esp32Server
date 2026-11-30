@@ -41,7 +41,10 @@ export default class Esp32ConnectionService {
             if (!TextUtils.isJSON(data)) return null;
             data = JSON.parse(data);
         }
-        return InfoEsp32Model.createModel(data);
+        const info = InfoEsp32Model.createModel(data);
+        // Vale l'indirizzo a cui ha risposto: un ESP32 in modalità AP + Wi-Fi dichiara quello del suo access point.
+        info?.updateInfoEsp32({ ip });
+        return info;
     }
 
     // Restituisce false se non c'è nessuna rete da cercare.
@@ -128,10 +131,10 @@ export default class Esp32ConnectionService {
         return this.linkedDeviceSearch;
     }
 
-    setSingleDeviceOffline(espConnection: { infoConnection: { macAdress: any; }; }) {
+    setSingleDeviceOffline(espConnection: Pick<Esp32Model, "infoConnection">) {
         let updateList = this.localStorageService.getEsp32InfoDeviceMem();
         updateList.forEach((esp32: { infoConnection: { macAdress: any; }; connectionState: string; active: boolean; }, i: any) => {
-            if (esp32.infoConnection.macAdress == espConnection.infoConnection.macAdress) {//confronto su mac adress perchè è univoco
+            if (esp32.infoConnection.macAdress == espConnection.infoConnection?.macAdress) {//confronto su mac adress perchè è univoco
                 esp32.connectionState = ConnectionInfo.OFFLINE;
                 esp32.active = false;
             }

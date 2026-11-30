@@ -36,10 +36,14 @@ function show() {
 function hide() {
   // Stesso ritardo di 1 secondo prima di nascondere presente nell'originale
   // (il commento originale parlava di "5 secondi" ma il valore era 1000ms).
+  // La Promise si risolve a transizione finita, anche se l'utente l'aveva già chiusa.
   clearTimeout(hideTimer)
-  hideTimer = setTimeout(() => {
-    modalInstance?.hide()
-  }, 1000)
+  return new Promise((resolve) => {
+    hideTimer = setTimeout(() => {
+      modalInstance?.hide()
+      setTimeout(resolve, 350)
+    }, 1000)
+  })
 }
 
 defineExpose({ show, hide })

@@ -7,6 +7,16 @@ import UnauthorizedErrorException from '../exceptions/UnauthorizedErrorException
 // Da PC (npm run dev) si passa dal proxy di vite.config.ts, perché gli ESP32 non inviano CORS.
 export const useDevProxy = import.meta.env.DEV && !Capacitor.isNativePlatform()
 
+// Il firmware spiega l'esito in status.description.
+export const describe = (response: HttpResponse): string | undefined => {
+  try {
+    const data = typeof response.data === 'string' ? JSON.parse(response.data) : response.data
+    return data?.status?.description || undefined
+  } catch {
+    return undefined
+  }
+}
+
 // Richieste HTTP native verso gli ESP32 (nessun vincolo CORS su Android).
 // Qualsiasi esito diverso da 2xx diventa un'eccezione.
 const request = async (
@@ -39,7 +49,7 @@ const request = async (
   if (useDevProxy && response.status === 599) throw new NoConnectException()
   if (response.status >= 200 && response.status < 300) return response
   if (response.status === 401 || response.status === 403) throw new UnauthorizedErrorException()
-  throw new GenericErrorException(`HTTP ${response.status}`)
+  throw new GenericErrorException(describe(response) ?? `HTTP ${response.status}`)
 }
 
 const HttpUtils = {

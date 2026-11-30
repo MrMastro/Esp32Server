@@ -25,8 +25,7 @@
             <MainView
               ref="mainViewRef"
               class="ContainAction"
-              :list-effects="listEffects"
-              :initial-model="initialLedModel"
+              :list-effects="effects"
               @update-effects="onUpdateEffects"
               @save-initial-effect="onSaveInitialEffect"
               @clear-initial-effect="onClearInitialEffect"
@@ -62,6 +61,7 @@
 <script setup>
 import { onMounted, ref } from 'vue';
 import { useEsp32Connections } from '../controllers/Esp32ConnectionController'
+import { useLedCommands } from '../controllers/LedController'
 
 import HeaderView from '../views/HeaderView.vue'
 import Esp32ConnectionView from '../views/Esp32ConnectionView.vue'
@@ -72,20 +72,9 @@ import WaitView from '../views/WaitView.vue'
 import AlertMessageView from '../views/AlertMessageView.vue'
 import FooterView from '../views/FooterView.vue'
 
-// Props
-const props = defineProps({
-  listEffects: Array,
-  initialLedModel: Object
-});
-
 // Emits
 const emit = defineEmits([
   'open-login',
-  'update-effects',
-  'save-initial-effect',
-  'clear-initial-effect',
-  'send-effect',
-  'stop-effect',
   'open-settings', // Aggiunto per open-settings
   'save', // Aggiunto per save
   'login' // Aggiunto per login
@@ -94,26 +83,6 @@ const emit = defineEmits([
 // Event handlers
 const onOpenLogin = () => {
   emit('open-login');
-};
-
-const onUpdateEffects = (effects) => {
-  emit('update-effects', effects);
-};
-
-const onSaveInitialEffect = () => {
-  emit('save-initial-effect');
-};
-
-const onClearInitialEffect = () => {
-  emit('clear-initial-effect');
-};
-
-const onSendEffect = (effect) => {
-  emit('send-effect', effect);
-};
-
-const onStopEffect = () => {
-  emit('stop-effect');
 };
 
 // Definisci le funzioni per open-settings, save e login
@@ -130,16 +99,26 @@ const onLogin = () => {
 };
 
 // Refs per componenti figli futuri
+const mainViewRef = ref(null);
 const settingsViewRef = ref(null);
 const loginViewRef = ref(null);
 const waitViewRef = ref(null);
 const alertViewRef = ref(null);
 
-const { connections, search, advancedSearch, updateStatus, toggle } = useEsp32Connections({
+const esp32 = useEsp32Connections({
   showWait: () => waitViewRef.value?.show(),
-  hideWait: () => waitViewRef.value?.hide(),
+  hideWait: async () => { await waitViewRef.value?.hide(); },
   alert: (title, message) => alertViewRef.value?.alert(title, message),
 });
+
+const { connections, search, advancedSearch, updateStatus, updateStatusInBackground, toggle } = esp32;
+const { effects, updateEffects, startEffect, stopEffect, saveInitialEffect, clearInitialEffect } = useLedCommands(esp32);
+
+const onUpdateEffects = () => updateEffects();
+const onSendEffect = (model) => startEffect(model);
+const onStopEffect = () => stopEffect(mainViewRef.value.getModel());
+const onSaveInitialEffect = () => saveInitialEffect(mainViewRef.value.getModel());
+const onClearInitialEffect = () => clearInitialEffect();
 
 const onToggleConnection = (device, active) => toggle(device, active);
 const onUpdateStatus = () => updateStatus();
@@ -148,7 +127,7 @@ const onAdvancedSearch = (ip) => advancedSearch(ip);
 
 // All'avvio aggiorna lo stato dei dispositivi già noti, senza finestra di attesa.
 onMounted(() => {
-  if (connections.value.length > 0) updateStatus(false);
+  if (connections.value.length > 0) updateStatusInBackground();
 });
 
 defineExpose({
