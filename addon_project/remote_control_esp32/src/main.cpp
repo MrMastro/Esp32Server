@@ -1358,6 +1358,19 @@ static void startTasks()
   logInfo("[Main] Init procedure completed");
 }
 
+// Dopo il primo annuncio il nome si ripete da solo fino al riavvio: i PC lo ricordano circa 2 minuti. Un solo
+// piccolo pacchetto (niente ARP), fuori dal lock: non tocca SD ne' schermo e non rallenta i trasferimenti.
+static const uint32_t SD_REPEAT_MS = 60000;
+
+static void sdRepeatTask(void *pvParameters)
+{
+  while (true)
+  {
+    vTaskDelay(pdMS_TO_TICKS(SD_REPEAT_MS));
+    mdnsAnnounce();
+  }
+}
+
 // Annuncio: nome mDNS e passata ARP (circa 2 s, fuori dal lock: WebDAV e schermo continuano)
 static void sdAnnounceTask(void *pvParameters)
 {
@@ -1373,6 +1386,9 @@ static void sdAnnounceTask(void *pvParameters)
     sdAnnounce = ok ? SD_ANNOUNCE::DONE : SD_ANNOUNCE::FAILED;
     freeExclusiveExecution();
     logInfo(ok ? "[SD] annuncio inviato" : "[SD] annuncio fallito");
+    static bool repeating = false; // gli annunci non si sovrappongono (stato RUNNING): nessun altro task la tocca
+    if (ok && !repeating && sdMdnsHost.length() > 0)
+      repeating = xTaskCreate(sdRepeatTask, "SdRepeatTask", STACK_SIZE_DELAYED_TASK, NULL, 1, NULL) == pdPASS;
   } // gli oggetti vanno distrutti prima di vTaskDelete, che non ritorna
   vTaskDelete(NULL);
 }

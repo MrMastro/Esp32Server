@@ -243,14 +243,18 @@ può aprire da **Esplora risorse via WiFi** (WebDAV):
 3. in Esplora risorse: tasto destro su *Questo PC* → **Connetti unità di rete** → cartella
    `http://esp32-remote.local/` (se il nome non viene trovato usa l'IP, es. `http://172.17.252.107/`) (oppure scrivi `\\172.17.252.107\DavWWWRoot` nella barra degli indirizzi);
 4. se l'indirizzo non si apre (es. PC collegato dopo l'avvio, hotspot che non inoltra i multicast): **tieni
-   premuto SW per 2 secondi**. Il telecomando riannuncia il nome e si presenta a tutta la rete (ARP); riprova
-   entro un paio di minuti;
+   premuto SW per 2 secondi**. Il telecomando riannuncia il nome e si presenta a tutta la rete (ARP), poi ripete
+   il nome ogni minuto fino al riavvio. Se Windows aveva appena fallito, ricorda l'errore per 60 s: aspetta;
 5. per uscire: `reboot` dal monitor seriale, oppure stacca la corrente. La richiesta vale per un solo
    avvio (flag in NVS cancellato all'avvio), quindi ogni riavvio successivo torna alla modalità normale.
 
 In modalità SD girano solo rete, server WebDAV (porta 80, radice = radice della microSD) e seriale
 (`reboot`, `info`, `info_ip`, `help`); niente joystick (tranne SW), wireless, OTA, API impostazioni. Il tasto BOOT
 spegne/accende lo schermo come di consueto. Velocità misurata: ~280 KB/s in scrittura, ~235 KB/s in lettura.
+
+Salvataggio: un file viene ricevuto come `<nome>.davtmp` e sostituisce l'originale solo quando è arrivato
+per intero; se il trasferimento si interrompe resta la versione di prima. Se dopo uno spegnimento improvviso
+restano file `.davbak`, contengono la versione precedente.
 
 Note per Windows:
 
