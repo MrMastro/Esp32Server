@@ -15,6 +15,9 @@ export interface DeviceResult {
   text: string
 }
 
+// L'azione può restituire una funzione da eseguire a finestra di attesa chiusa (es. aprire un'altra modale).
+type Action = () => Promise<(() => void) | void>
+
 interface ControllerUi {
   showWait(): void
   // si risolve quando la finestra di attesa è chiusa
@@ -38,15 +41,17 @@ export const useEsp32Connections = (ui: ControllerUi) => {
   }
   const alertError = (message: string) => notify(FrontEndMessage.titleError, message)
 
-  const execute = async (action: () => Promise<void>) => {
+  const execute = async (action: Action) => {
+    let after: (() => void) | void = undefined
     try {
-      if (await LocalNetworkService.ensurePermission()) await action()
+      if (await LocalNetworkService.ensurePermission()) after = await action()
       else alertError(FrontEndMessage.localNetworkDenied)
     } catch (error) {
       console.error(error)
       alertError(error instanceof GenericErrorException ? error.message : FrontEndMessage.genericError)
     }
     connections.value = load()
+    return after
   }
 
   const showPendingAlert = () => {
@@ -55,21 +60,22 @@ export const useEsp32Connections = (ui: ControllerUi) => {
   }
 
   // Una sola operazione per volta, anche se la finestra di attesa viene chiusa.
-  const run = async (action: () => Promise<void>) => {
+  const run = async (action: Action) => {
     if (busy) return
     busy = true
     ui.showWait()
     await background
-    await execute(action)
+    const after = await execute(action)
     await ui.hideWait()
     busy = false
     showPendingAlert()
+    after?.()
   }
 
   // Senza finestra di attesa: un'azione dell'utente aspetta che finisca.
   const runInBackground = (action: () => Promise<void>) => {
     if (busy || background) return
-    background = execute(action).finally(() => {
+    background = execute(action).then(() => {}).finally(() => {
       background = null
       if (!busy) showPendingAlert()
     })
@@ -98,5 +104,8 @@ export const useEsp32Connections = (ui: ControllerUi) => {
   const setOnline = (device: Esp32Model, online: boolean) =>
     service.setDeviceState(device, online ? ConnectionInfo.ONLINE : ConnectionInfo.OFFLINE)
 
-  return { connections, search, advancedSearch, updateStatus, updateStatusInBackground, toggle, run, notify, getActive, setOnline }
+  // Attende il riavvio del dispositivo e ne aggiorna i dati (nome compreso): false se non torna online.
+  const waitReboot = (device: Esp32Model) => service.waitReboot(device)
+
+  return { connections, search, advancedSearch, updateStatus, updateStatusInBackground, toggle, run, notify, getActive, setOnline, waitReboot }
 }

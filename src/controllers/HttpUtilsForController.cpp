@@ -12,3 +12,12 @@ String getBodyString(uint8_t *data, size_t len)
 
     return body;
 }
+
+bool isAuthorized(AsyncWebServerRequest *request)
+{
+    if (!request->hasHeader("Authorization"))
+    {
+        return false;
+    }
+    return ((InfoService *)servicesCollector.getService("InfoService"))->checkAuthorization(request->header("Authorization"));
+}

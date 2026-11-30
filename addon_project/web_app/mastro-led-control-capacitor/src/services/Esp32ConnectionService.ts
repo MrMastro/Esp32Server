@@ -4,6 +4,7 @@ import ConstantApiList from '../constants/apiList';
 import LocalStorageService from './LocalStorageService';
 import InfoEsp32Model from '../models/InfoEsp32Model';
 import TextUtils from '../utils/TextUtils';
+import TimeUtils from '../utils/TimeUtils';
 import { ConnectionInfo, Esp32Model } from '../models/Esp32Model';
 
 // Restituisce le reti locali: più di una se, per esempio, Wi-Fi e hotspot sono attivi insieme.
@@ -166,6 +167,31 @@ export default class Esp32ConnectionService {
         }));
         this.linkedDeviceSearch = updateList;
         this.localStorageService.setEsp32InfoDeviceMem(this.linkedDeviceSearch);
+    }
+
+    // Il firmware si riavvia circa 1 s dopo il salvataggio, poi deve ricollegarsi alla rete.
+    async waitReboot(device: Esp32Model, maxMs = 30000): Promise<boolean> {
+        const mac = device.infoConnection?.macAdress;
+        const ip = device.infoConnection?.ip ?? "";
+        await TimeUtils.wait(ConstantApiList.waitWhileEsp32Rebooting);
+        let info: InfoEsp32Model | null = null;
+        for (const start = Date.now(); info === null && Date.now() - start < maxMs;) {
+            try {
+                const reply = await this.askInfo(ip);
+                if (reply?.macAdress === mac) info = reply; // allo stesso IP potrebbe rispondere un altro dispositivo
+            } catch {
+                // ancora in riavvio
+            }
+            if (info === null) await TimeUtils.wait(1000);
+        }
+        const list: Esp32Model[] = this.localStorageService.getEsp32InfoDeviceMem() || [];
+        list.filter((d) => d.infoConnection?.macAdress === mac).forEach((d) => {
+            this.applyState(d, info ? ConnectionInfo.ONLINE : ConnectionInfo.OFFLINE);
+            if (info) d.infoConnection = info;
+        });
+        this.linkedDeviceSearch = list;
+        this.localStorageService.setEsp32InfoDeviceMem(list);
+        return info !== null;
     }
 
     async createFakeEsp32(name: string, ip: string, mac: string) {

@@ -17,6 +17,11 @@ const FrontEndMessage = (() => {
     const ipNotPrivate = "Inserisci un indirizzo IP di una rete locale";
     const noActiveDevice = "Devi prima selezionare almeno un dispositivo";
     const noEffects = "Il dispositivo non ha restituito nessun effetto";
+    const settingsSavedOnline = "Impostazioni salvate, il dispositivo si è riavviato ed è di nuovo online";
+    const settingsSavedOffline = "Impostazioni salvate, ma il dispositivo non è ancora tornato online: attendi e aggiorna lo stato, oppure ripeti la ricerca se hai cambiato rete";
+    const settingsUnknown = "Il dispositivo non ha risposto: le impostazioni potrebbero essere state salvate, verifica prima di riprovare";
+    const initialEffectRequired = "Il firmware non permette di salvare le impostazioni senza un effetto iniziale: impostane uno e riprova";
+    const selectOneDevice = "Tocca l'icona degli attrezzi accanto al dispositivo da configurare";
     const genericError = "Errore Generico";
     
     return {
@@ -34,6 +39,11 @@ const FrontEndMessage = (() => {
         ipNotPrivate,
         noActiveDevice,
         noEffects,
+        settingsSavedOnline,
+        settingsSavedOffline,
+        settingsUnknown,
+        initialEffectRequired,
+        selectOneDevice,
         genericError
     };
 })();

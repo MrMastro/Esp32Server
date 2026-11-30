@@ -68,7 +68,8 @@ String validateSettings(const SettingsModel &s)
     return "Error: Initial effect cannot be empty.";
   }
 
-  if (!isPresentEffect(s.initialEffect))
+  // NO_EFFECT: nessun effetto iniziale
+  if (s.initialEffect != getStringByEffectLabel(LED_EFFECT_LABEL::NO_EFFECT) && !isPresentEffect(s.initialEffect))
   {
     return "Error: Initial effect is not allow";
   }

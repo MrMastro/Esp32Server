@@ -39,15 +39,15 @@ void login(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t ind
 void getJsonSettings(AsyncWebServerRequest *request)
 {
     servicesCollector.takeExclusiveExecution();
-    InfoService *infoService = ((InfoService *)servicesCollector.getService("InfoService"));
     SettingService *settingService = ((SettingService *)servicesCollector.getService("SettingService"));
     SettingsResponse res;
     StatusInfo info;
-    if (!infoService->checkAuthorization(""))
+    if (!isAuthorized(request))
     {
         info = getStatusInfoByHttpCode(HTTP_CODE::Unauthorized);
-        res = SettingsResponse(info);
-        request->send(res.getStatus().getCode(), "application/json", res.toJson());
+        // BasicResponse: senza il campo data, che qui conterrebbe un modello non inizializzato
+        BasicResponse denied(info);
+        request->send(info.getCode(), "application/json", dtoToJson(denied));
         servicesCollector.freeExclusiveExecution();
         return;
     }

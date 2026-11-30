@@ -47,7 +47,10 @@
                         <option value="AP_MODE">Access Point</option>
                         <option value="WIFI_MODE">WiFi</option>
                         <option value="BLUETOOTH_MODE">Bluetooth</option>
+                        <!-- modalità non ancora disponibili nel firmware: si mostra solo quella già impostata -->
+                        <option v-if="!KNOWN_MODES.includes(form.communicationMode)" :value="form.communicationMode">{{ form.communicationMode }}</option>
                       </select>
+                      <small v-if="modeWarning" class="d-block text-warning mt-1">{{ modeWarning }}</small>
                     </div>
                   </div>
                 </div>
@@ -60,6 +63,15 @@
                     <div class="text-center d-xl-flex justify-content-xl-center align-items-xl-center">
                       <input v-model="form.debug" class="d-xl-flex justify-content-xl-center align-items-xl-start" type="checkbox" style="width: 30px; height: 30px;" />
                     </div>
+                  </div>
+                </div>
+
+                <div v-if="form.ota_upload !== undefined" class="d-xl-flex flex-row justify-content-xl-center align-items-xl-center ContainAction">
+                  <div class="container containerLabel" style="height: auto; max-height: 25px;">
+                    <label class="form-label text-center form-label-title" style="font-size: 12px; text-align: left; min-width: 90px;">Aggiornamenti OTA</label>
+                  </div>
+                  <div class="text-center d-xl-flex flex-column justify-content-xl-center align-items-xl-center containerOfComponent">
+                    <input v-model="form.ota_upload" class="form-check-input" type="checkbox" style="width: 30px; height: 30px;" />
                   </div>
                 </div>
               </div>
@@ -137,11 +149,11 @@
                       <label class="form-label">Abilitato</label>
                     </div>
                     <div class="d-flex d-xl-flex flex-column flex-shrink-1 justify-content-center align-items-center m-auto justify-content-xl-end align-items-xl-center" style="width: 88px; height: 65px;">
-                      <input v-model="form.ledSettings.pinLedCinRgb" class="d-xl-flex justify-content-xl-center" type="number" style="max-width: 55px; margin-right: 5px; margin-left: 5px;" />
+                      <input v-model.number="form.ledSettings.pinLedCinRgb" class="d-xl-flex justify-content-xl-center" type="number" style="max-width: 55px; margin-right: 5px; margin-left: 5px;" />
                       <label class="form-label" style="min-width: 72px;">Pin Cin</label>
                     </div>
                     <div class="d-flex d-xl-flex flex-column flex-shrink-1 justify-content-center align-items-center m-auto justify-content-xl-end align-items-xl-center" style="width: 88px; height: 65px; margin: initial; margin-top: initial; margin-left: initial; margin-right: 0px;">
-                      <input v-model="form.ledSettings.pinLedDinRgb" class="d-xl-flex justify-content-xl-center" type="number" style="max-width: 53px;" />
+                      <input v-model.number="form.ledSettings.pinLedDinRgb" class="d-xl-flex justify-content-xl-center" type="number" style="max-width: 53px;" />
                       <label class="form-label">Pin Din</label>
                     </div>
                   </div>
@@ -157,11 +169,11 @@
                       <label class="form-label">Abilitato</label>
                     </div>
                     <div class="d-flex d-xl-flex flex-column flex-shrink-1 justify-content-center align-items-center m-auto justify-content-lg-center align-items-lg-center justify-content-xl-end align-items-xl-center" style="width: 88px; height: 65px;">
-                      <input v-model="form.ledSettings.numLedWs2811" class="d-xl-flex justify-content-xl-center" type="number" style="max-width: 55px;" />
+                      <input v-model.number="form.ledSettings.numLedWs2811" class="d-xl-flex justify-content-xl-center" type="number" style="max-width: 55px;" />
                       <label class="form-label" style="min-width: 72px;">Qt Pixel</label>
                     </div>
                     <div class="d-flex d-xl-flex flex-column flex-shrink-1 justify-content-center align-items-center m-auto justify-content-lg-center align-items-lg-center justify-content-xl-end align-items-xl-center" style="width: 88px; height: 65px; margin: initial; margin-top: initial; margin-left: initial; margin-right: 0px;">
-                      <input v-model="form.ledSettings.pinLedWs2811" class="d-xl-flex justify-content-xl-center" type="number" style="max-width: 53px;" />
+                      <input v-model.number="form.ledSettings.pinLedWs2811" class="d-xl-flex justify-content-xl-center" type="number" style="max-width: 53px;" />
                       <label class="form-label">Pin Din</label>
                     </div>
                   </div>
@@ -177,11 +189,11 @@
                       <label class="form-label">Abilitato</label>
                     </div>
                     <div class="d-flex d-xl-flex flex-column flex-shrink-1 justify-content-center align-items-center m-auto justify-content-lg-center align-items-lg-center justify-content-xl-end align-items-xl-center" style="width: 88px; height: 65px;">
-                      <input v-model="form.ledSettings.numLedWs2811Matrix" class="d-xl-flex justify-content-xl-center" type="number" style="max-width: 55px;" />
+                      <input v-model.number="form.ledSettings.numLedWs2811Matrix" class="d-xl-flex justify-content-xl-center" type="number" style="max-width: 55px;" />
                       <label class="form-label" style="min-width: 72px;">Qt Pixel</label>
                     </div>
                     <div class="d-flex d-xl-flex flex-column flex-shrink-1 justify-content-center align-items-center m-auto justify-content-lg-center align-items-lg-center justify-content-xl-end align-items-xl-center" style="width: 88px; height: 65px; margin: initial; margin-top: initial; margin-left: initial; margin-right: 0px;">
-                      <input v-model="form.ledSettings.pinLedWs2811Matrix" class="d-xl-flex justify-content-xl-center" type="number" style="max-width: 53px;" />
+                      <input v-model.number="form.ledSettings.pinLedWs2811Matrix" class="d-xl-flex justify-content-xl-center" type="number" style="max-width: 53px;" />
                       <label class="form-label">Pin Din</label>
                     </div>
                   </div>
@@ -221,7 +233,6 @@
                   </div>
                   <div class="text-center d-lg-flex d-xl-flex flex-row justify-content-lg-center align-items-lg-center justify-content-xl-center align-items-xl-center containerOfComponent">
                     <GroupColorView
-                      ref="groupColorRef"
                       :colors="form.initialColors"
                       :min="0"
                       :max="5"
@@ -234,8 +245,77 @@
             </div>
           </div>
 
+          <div v-if="form.joystickSettings" class="card" style="margin-top: 10px; margin-bottom: 10px; min-width: initial; max-width: initial;">
+            <h2>Impostazioni Joystick</h2>
+            <div class="card-body">
+              <div class="d-flex flex-column align-items-xl-center">
+
+                <div class="d-xl-flex flex-row justify-content-xl-center align-items-xl-center ContainAction">
+                  <div class="container containerLabel" style="height: auto; max-height: 25px;">
+                    <label class="form-label text-center form-label-title" style="font-size: 12px; text-align: left; min-width: 90px;">Telecomando wireless</label>
+                  </div>
+                  <div class="text-center d-xl-flex flex-column justify-content-xl-center align-items-xl-center containerOfComponent">
+                    <input v-model="form.joystickSettings.remoteControlWireless" class="form-check-input" type="checkbox" style="width: 30px; height: 30px;" />
+                  </div>
+                </div>
+
+
+                <div class="d-xl-flex flex-row justify-content-xl-center align-items-xl-center ContainAction">
+                  <div class="container containerLabel" style="height: auto; max-height: 25px;">
+                    <label class="form-label text-center form-label-title" style="font-size: 12px; text-align: left; min-width: 90px;">Timeout wireless (s)</label>
+                  </div>
+                  <div class="text-center d-xl-flex flex-column justify-content-xl-center align-items-xl-center containerOfComponent">
+                    <input v-model.number="form.joystickSettings.wirelessSessionTimeoutS" type="number" min="5" style="width: 80px;" />
+                  </div>
+                </div>
+
+
+                <div class="d-xl-flex flex-row justify-content-xl-center align-items-xl-center ContainAction">
+                  <div class="container containerLabel" style="height: auto; max-height: 25px;">
+                    <label class="form-label text-center form-label-title" style="font-size: 12px; text-align: left; min-width: 90px;">Joystick fisico</label>
+                  </div>
+                  <div class="text-center d-xl-flex flex-column justify-content-xl-center align-items-xl-center containerOfComponent">
+                    <input v-model="form.joystickSettings.enableJoystick" class="form-check-input" type="checkbox" style="width: 30px; height: 30px;" />
+                  </div>
+                </div>
+
+
+                <div class="d-xl-flex flex-row justify-content-xl-center align-items-xl-center ContainAction">
+                  <div class="container containerLabel" style="height: auto; max-height: 25px;">
+                    <label class="form-label text-center form-label-title" style="font-size: 12px; text-align: left; min-width: 90px;">Pin Switch</label>
+                  </div>
+                  <div class="text-center d-xl-flex flex-column justify-content-xl-center align-items-xl-center containerOfComponent">
+                    <input v-model.number="form.joystickSettings.pinSwitch" type="number" min="0" max="39" style="width: 80px;" />
+                  </div>
+                </div>
+
+
+                <div class="d-xl-flex flex-row justify-content-xl-center align-items-xl-center ContainAction">
+                  <div class="container containerLabel" style="height: auto; max-height: 25px;">
+                    <label class="form-label text-center form-label-title" style="font-size: 12px; text-align: left; min-width: 90px;">Pin X (analogico)</label>
+                  </div>
+                  <div class="text-center d-xl-flex flex-column justify-content-xl-center align-items-xl-center containerOfComponent">
+                    <input v-model.number="form.joystickSettings.pinAnalogX" type="number" min="0" max="39" style="width: 80px;" />
+                  </div>
+                </div>
+
+
+                <div class="d-xl-flex flex-row justify-content-xl-center align-items-xl-center ContainAction">
+                  <div class="container containerLabel" style="height: auto; max-height: 25px;">
+                    <label class="form-label text-center form-label-title" style="font-size: 12px; text-align: left; min-width: 90px;">Pin Y (analogico)</label>
+                  </div>
+                  <div class="text-center d-xl-flex flex-column justify-content-xl-center align-items-xl-center containerOfComponent">
+                    <input v-model.number="form.joystickSettings.pinAnalogY" type="number" min="0" max="39" style="width: 80px;" />
+                  </div>
+                </div>
+
+              </div>
+            </div>
+          </div>
+
         </div>
 
+        <div v-if="errorMessage" class="alert alert-danger mx-3 mb-2 py-2" role="alert">{{ errorMessage }}</div>
         <div class="modal-footer">
           <button class="btn btn-light" type="button" data-bs-dismiss="modal">Annulla</button>
           <button class="btn btn-primary" type="button" @click="onSave">Salva</button>
@@ -246,19 +326,20 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, onBeforeUnmount } from 'vue'
+import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
 import { Modal } from 'bootstrap'
 import GroupColorView from './GroupColorView.vue'
-import SettingsModel from '../models/SettingModel'
+import { validateSettings } from '../models/SettingModel'
 
 const emit = defineEmits(['save'])
 
 const modalRef = ref(null)
-const groupColorRef = ref(null)
 let modalInstance = null
 let esp32Selected = null
 
-const form = reactive({
+const KNOWN_MODES = ['AP_MODE', 'WIFI_MODE', 'BLUETOOTH_MODE']
+
+const emptySettings = () => ({
   deviceName: '',
   devicePassword: '',
   communicationMode: 'AP_MODE',
@@ -270,82 +351,48 @@ const form = reactive({
   initialEffect: '',
   initialDeltaT: 0,
   initialColors: [],
-  ledSettings: {
-    enableStripRgb: false,
-    pinLedCinRgb: 0,
-    pinLedDinRgb: 0,
-    enableStripWs2811: false,
-    enableStripWs2811Matrix: false,
-    numLedWs2811: 0,
-    numLedWs2811Matrix: 0,
-    pinLedWs2811: 0,
-    pinLedWs2811Matrix: 0,
-  },
+  ledSettings: {},
+})
+
+// Copia completa delle impostazioni lette dal dispositivo: i campi che la finestra
+// non mostra tornano indietro invariati, altrimenti il firmware li azzererebbe.
+const form = ref(emptySettings())
+const errorMessage = ref('')
+let originalMode = ''
+
+const modeWarning = computed(() => {
+  if (form.value.communicationMode === originalMode) return ''
+  if (form.value.communicationMode === 'BLUETOOTH_MODE') return "In Bluetooth l'app non potrà più raggiungere il dispositivo"
+  return 'Il dispositivo cambierà rete: dopo il riavvio ripeti la ricerca'
 })
 
 onMounted(() => {
-  modalInstance = new Modal(modalRef.value)
+  modalInstance = new Modal(modalRef.value, { backdrop: 'static' })
 })
 onBeforeUnmount(() => {
   modalInstance?.dispose()
 })
 
-function applySettings(settings) {
-  if (!settings) return
-  form.deviceName = settings.deviceName
-  form.devicePassword = settings.devicePassword
-  form.communicationMode = settings.communicationMode
-  form.debug = settings.debug
-  form.ssidAP = settings.ssidAP
-  form.passwordAP = settings.passwordAP
-  form.ssidWIFI = settings.ssidWIFI
-  form.passwordWIFI = settings.passwordWIFI
-  form.initialEffect = settings.initialEffect
-  form.initialDeltaT = settings.initialDeltaT
-  form.initialColors = settings.initialColors
-  Object.assign(form.ledSettings, settings.ledSettings)
-}
-
-function getSettings() {
-  const colors = groupColorRef.value?.getColors() ?? []
-  return new SettingsModel(
-    form.deviceName,
-    form.devicePassword,
-    form.communicationMode,
-    form.debug,
-    form.initialEffect,
-    form.initialDeltaT,
-    colors,
-    form.ssidAP,
-    form.passwordAP,
-    form.ssidWIFI,
-    form.passwordWIFI,
-    form.ledSettings.enableStripRgb,
-    form.ledSettings.pinLedDinRgb,
-    form.ledSettings.pinLedCinRgb,
-    form.ledSettings.enableStripWs2811,
-    form.ledSettings.enableStripWs2811Matrix,
-    form.ledSettings.numLedWs2811,
-    form.ledSettings.numLedWs2811Matrix,
-    form.ledSettings.pinLedWs2811,
-    form.ledSettings.pinLedWs2811Matrix,
-  )
-}
-
 function onSave() {
-  emit('save', getSettings())
+  const settings = JSON.parse(JSON.stringify(form.value))
+  errorMessage.value = validateSettings(settings) ?? ''
+  if (!errorMessage.value) emit('save', esp32Selected, settings)
 }
 
-function show(esp32Model, settings) {
-  esp32Selected = esp32Model || esp32Selected
-  applySettings(settings)
+function show(esp32Model, settings, error = '') {
+  // dopo un rifiuto del firmware si riapre con le modifiche: la modalità di partenza resta quella letta
+  if (!error) originalMode = settings.communicationMode
+  esp32Selected = esp32Model
+  form.value = JSON.parse(JSON.stringify(settings))
+  errorMessage.value = error
   modalInstance?.show()
 }
 
+// Si risolve a transizione finita, così la modale successiva non si sovrappone.
 function hide() {
-  esp32Selected = null
   modalInstance?.hide()
+  return new Promise((resolve) => setTimeout(resolve, 350))
 }
 
-defineExpose({ show, hide, getSettings })
+defineExpose({ show, hide })
 </script>

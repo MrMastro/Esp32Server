@@ -41,6 +41,7 @@
               </label>
             </div>
 
+            <div v-if="errorMessage" class="alert alert-danger py-2" role="alert">{{ errorMessage }}</div>
             <button id="submitLoginForUpdate" class="btn btn-primary" type="submit">Impostazioni</button>
           </form>
         </div>
@@ -73,6 +74,7 @@ const connectionState = ref('')
 const password = ref('')
 const wasValidated = ref(false)
 const showPasswordError = ref(false)
+const errorMessage = ref('')
 
 let esp32Selected = null
 // Cache in-memory delle ultime password inserite per MAC address, come
@@ -93,10 +95,9 @@ function renderForm(esp32Model) {
   showPasswordError.value = false
 
   if (esp32Model) {
-    const connection = esp32Model.espConnection
-    const infoConnection = connection.infoConnection
+    const infoConnection = esp32Model.infoConnection
     deviceName.value = infoConnection.deviceName
-    connectionState.value = connection.connectionState
+    connectionState.value = esp32Model.connectionState
     ip.value = infoConnection.ip
     password.value = passwordsByMac[infoConnection.macAdress] || ''
   } else {
@@ -114,18 +115,21 @@ function onSubmit() {
     return
   }
   showPasswordError.value = false
-  const macAddress = esp32Selected.espConnection.infoConnection.macAdress
+  const macAddress = esp32Selected.infoConnection.macAdress
   passwordsByMac[macAddress] = password.value
   emit('login', esp32Selected, password.value)
 }
 
-function show(esp32Model) {
+function show(esp32Model, error = '') {
   renderForm(esp32Model)
+  errorMessage.value = error
   modalInstance?.show()
 }
 
+// Si risolve a transizione finita, così la modale successiva non si sovrappone.
 function hide() {
   modalInstance?.hide()
+  return new Promise((resolve) => setTimeout(resolve, 350))
 }
 
 defineExpose({ show, hide })

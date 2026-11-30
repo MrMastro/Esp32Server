@@ -14,7 +14,8 @@ public:
     String getMacAdress();
     String getInfo();
     boolean loginValidate(String deviceName, String devicePwd);
-    boolean checkAuthorization(String ip);
+    // authorization: header HTTP "Authorization: Basic base64(deviceName:devicePassword)"
+    boolean checkAuthorization(const String &authorization);
     boolean isAvaible() override;
     InfoEsp32Model getHelloInfo();
 protected:

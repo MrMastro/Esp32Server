@@ -7,11 +7,12 @@ import UnauthorizedErrorException from '../exceptions/UnauthorizedErrorException
 // Da PC (npm run dev) si passa dal proxy di vite.config.ts, perché gli ESP32 non inviano CORS.
 export const useDevProxy = import.meta.env.DEV && !Capacitor.isNativePlatform()
 
-// Il firmware spiega l'esito in status.description.
+// Spiegazione dell'esito inviata dal firmware, se c'è.
 export const describe = (response: HttpResponse): string | undefined => {
   try {
     const data = typeof response.data === 'string' ? JSON.parse(response.data) : response.data
-    return data?.status?.description || undefined
+    // comandi: status.description; login: description; OTA in corso: message
+    return data?.status?.description || data?.description || data?.message || undefined
   } catch {
     return undefined
   }

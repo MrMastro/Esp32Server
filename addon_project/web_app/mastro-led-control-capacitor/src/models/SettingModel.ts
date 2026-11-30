@@ -1,83 +1,88 @@
-export default class SettingsModel {
-    deviceName: string;
-    devicePassword: string;
-    communicationMode: string;
-    debug: boolean;
-    initialEffect: string;
-    initialDeltaT: number;
-    initialColors: { r: number; g: number; b: number }[];
-    ssidAP: string;
-    passwordAP: string;
-    ssidWIFI: string;
-    passwordWIFI: string;
-    ledSettings: {
-        enableStripWs2811: boolean;
-        enableStripWs2811Matrix: boolean;
-        numLedWs2811: number;
-        numLedWs2811Matrix: number;
-        pinLedWs2811: number;
-        enableStripRgb: boolean;
-        pinLedDinRgb: number;
-        pinLedCinRgb: number;
-        pinLedWs2811Matrix: number;
-    };
+// Rispecchia src/models/settingModel/SettingsModel.h del firmware Esp32Server.
+export interface LedSettings {
+  enableStripWs2811Matrix: boolean
+  numLedWs2811Matrix: number
+  pinLedWs2811Matrix: number
+  enableStripWs2811: boolean
+  numLedWs2811: number
+  pinLedWs2811: number
+  enableStripRgb: boolean
+  pinLedDinRgb: number
+  pinLedCinRgb: number
+}
 
-    constructor(
-        deviceName = "", 
-        devicePassword = "", 
-        communicationMode = "AP_MODE", 
-        debug = false, 
-        initialEffect = "NO_EFFECT", 
-        initialDeltaT = 0, 
-        initialColors = [{r: 0, g: 0, b: 0}],
-        ssidAP = "",
-        passwordAP = "",
-        ssidWIFI = "",
-        passwordWIFI = "",
-        enableStripRgb = false,
-        pinLedDinRgb = 19,
-        pinLedCinRgb = 18,
-        enableStripWs2811 = false,
-        enableStripWs2811Matrix = false,
-        numLedWs2811 = 32,
-        numLedWs2811Matrix = 128,
-        pinLedWs2811 = 5,
-        pinLedWs2811Matrix = 21
-    ) {
-        // Inizializza i valori del dispositivo con quelli passati o di default
-        this.deviceName = deviceName;
-        this.devicePassword = devicePassword;
-        this.communicationMode = communicationMode;
-        this.debug = debug;
-        this.initialEffect = initialEffect;
-        this.initialDeltaT = initialDeltaT;
-        this.initialColors = initialColors;
-        this.ssidAP = ssidAP;
-        this.passwordAP = passwordAP;
-        this.ssidWIFI = ssidWIFI;
-        this.passwordWIFI = passwordWIFI;
-        
-        // Impostazioni LED
-        this.ledSettings = {
-            enableStripWs2811: enableStripWs2811,
-            enableStripWs2811Matrix: enableStripWs2811Matrix,
-            numLedWs2811: numLedWs2811,
-            numLedWs2811Matrix: numLedWs2811Matrix,
-            pinLedWs2811: pinLedWs2811,
-            enableStripRgb: enableStripRgb,
-            pinLedDinRgb: pinLedDinRgb,
-            pinLedCinRgb: pinLedCinRgb,
-            pinLedWs2811Matrix: pinLedWs2811Matrix
-        };
-    }
+export interface JoystickSettings {
+  enableJoystick: boolean
+  pinSwitch: number
+  pinAnalogX: number
+  pinAnalogY: number
+  remoteControlWireless: boolean
+  wirelessSessionTimeoutS: number
+}
 
-    // Metodo per aggiornare le impostazioni del dispositivo
-    updateSettings(newSettings: Partial<SettingsModel>) {
-        Object.assign(this, newSettings);
-    }
+export default interface SettingsModel {
+  deviceName: string
+  devicePassword: string
+  communicationMode: string
+  debug: boolean
+  initialEffect: string
+  initialDeltaT: number
+  initialColors: { r: number; g: number; b: number }[]
+  ssidAP: string
+  passwordAP: string
+  ssidWIFI: string
+  passwordWIFI: string
+  ledSettings: LedSettings
+  // assenti nei firmware più vecchi
+  ota_upload?: boolean
+  joystickSettings?: JoystickSettings
+}
 
-    // Metodo per ottenere la configurazione corrente
-    getSettings() {
-        return this;
-    }
+const MIN_WIRELESS_TIMEOUT_S = 5
+
+// Controlli sui valori prima dell'invio: null se va tutto bene. I primi sono gli stessi del firmware (validators.cpp).
+export const validateSettings = (s: SettingsModel): string | null => {
+  const required: [string, string][] = [
+    ['Nome Dispositivo', s.deviceName],
+    ['Password Dispositivo', s.devicePassword],
+    ['Nome Access Point', s.ssidAP],
+    ['Password Access Point', s.passwordAP],
+    ['Nome rete', s.ssidWIFI],
+    ['Password rete', s.passwordWIFI],
+  ]
+  const empty = required.find(([, value]) => !value)
+  if (empty) return `${empty[0]}: campo obbligatorio`
+  // WPA2: con una password più corta l'access point non parte
+  if (s.passwordAP.length < 8) return 'Password Access Point: almeno 8 caratteri'
+
+  // Solo per ciò che è abilitato. GPIO 6-11: flash dell'ESP32, usarli blocca l'avvio.
+  const pins: [string, number][] = []
+  const counts: [string, number][] = []
+  const led = s.ledSettings
+  if (led.enableStripRgb) pins.push(['Striscia RGB, Pin Cin', led.pinLedCinRgb], ['Striscia RGB, Pin Din', led.pinLedDinRgb])
+  if (led.enableStripWs2811) {
+    pins.push(['Striscia WS2811, Pin Din', led.pinLedWs2811])
+    counts.push(['Striscia WS2811, Qt Pixel', led.numLedWs2811])
+  }
+  if (led.enableStripWs2811Matrix) {
+    pins.push(['Matrice WS2811, Pin Din', led.pinLedWs2811Matrix])
+    counts.push(['Matrice WS2811, Qt Pixel', led.numLedWs2811Matrix])
+  }
+  const outputs = pins.length
+  const joystick = s.joystickSettings
+  if (joystick?.enableJoystick && !joystick.remoteControlWireless) {
+    pins.push(['Joystick, Pin Switch', joystick.pinSwitch], ['Joystick, Pin X', joystick.pinAnalogX], ['Joystick, Pin Y', joystick.pinAnalogY])
+  }
+  for (const [index, [label, pin]] of pins.entries()) {
+    if (!Number.isInteger(pin) || pin < 0 || pin > 39 || (pin >= 6 && pin <= 11)) return `${label}: pin non valido (0-5 o 12-39)`
+    if (index < outputs && pin >= 34) return `${label}: i pin 34-39 sono solo ingressi`
+    const other = pins.slice(0, index).find(([, p]) => p === pin)
+    if (other) return `${label}: pin ${pin} già usato da ${other[0]}`
+  }
+  const badCount = counts.find(([, n]) => !Number.isInteger(n) || n < 1)
+  if (badCount) return `${badCount[0]}: inserire un numero maggiore di 0`
+  if (joystick && !(Number.isInteger(joystick.wirelessSessionTimeoutS) && joystick.wirelessSessionTimeoutS >= MIN_WIRELESS_TIMEOUT_S)) {
+    return `Timeout wireless: almeno ${MIN_WIRELESS_TIMEOUT_S} secondi`
+  }
+  return null
 }

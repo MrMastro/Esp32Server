@@ -62,6 +62,8 @@
 import { onMounted, ref } from 'vue';
 import { useEsp32Connections } from '../controllers/Esp32ConnectionController'
 import { useLedCommands } from '../controllers/LedController'
+import { useDeviceSettings } from '../controllers/SettingsController'
+import FrontEndMessage from '../constants/FrontEndMessageItalian'
 
 import HeaderView from '../views/HeaderView.vue'
 import Esp32ConnectionView from '../views/Esp32ConnectionView.vue'
@@ -71,32 +73,6 @@ import LoginView from '../views/LoginView.vue'
 import WaitView from '../views/WaitView.vue'
 import AlertMessageView from '../views/AlertMessageView.vue'
 import FooterView from '../views/FooterView.vue'
-
-// Emits
-const emit = defineEmits([
-  'open-login',
-  'open-settings', // Aggiunto per open-settings
-  'save', // Aggiunto per save
-  'login' // Aggiunto per login
-]);
-
-// Event handlers
-const onOpenLogin = () => {
-  emit('open-login');
-};
-
-// Definisci le funzioni per open-settings, save e login
-const onOpenSettings = () => {
-  emit('open-settings');
-};
-
-const onSaveSettings = () => {
-  emit('save');
-};
-
-const onLogin = () => {
-  emit('login');
-};
 
 // Refs per componenti figli futuri
 const mainViewRef = ref(null);
@@ -113,6 +89,23 @@ const esp32 = useEsp32Connections({
 
 const { connections, search, advancedSearch, updateStatus, updateStatusInBackground, toggle } = esp32;
 const { effects, updateEffects, startEffect, stopEffect, saveInitialEffect, clearInitialEffect } = useLedCommands(esp32);
+
+const { login, save } = useDeviceSettings(esp32, {
+  showLogin: (device, error) => loginViewRef.value?.show(device, error),
+  hideLogin: async () => { await loginViewRef.value?.hide(); },
+  showSettings: (device, settings, error) => settingsViewRef.value?.show(device, settings, error),
+  hideSettings: async () => { await settingsViewRef.value?.hide(); },
+});
+
+const onOpenLogin = (device) => loginViewRef.value?.show(device);
+const onLogin = (device, password) => login(device, password);
+const onSaveSettings = (device, settings) => save(device, settings);
+// Dal menu: se è selezionato un solo dispositivo si apre il suo accesso.
+const onOpenSettings = () => {
+  const active = esp32.getActive();
+  if (active.length === 1) onOpenLogin(active[0]);
+  else alertViewRef.value?.alert(FrontEndMessage.titleError, FrontEndMessage.selectOneDevice);
+};
 
 const onUpdateEffects = () => updateEffects();
 const onSendEffect = (model) => startEffect(model);

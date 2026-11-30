@@ -10,7 +10,7 @@ void initRoutes(MastroServer &srv)
   srv.setCustomApi("/api/v2/ws2811SetEffect", HTTP_POST, setEffectWs2811_v2);
   srv.setCustomApi("/api/v2/ws2811StopEffect", HTTP_POST, stopEffectWs2811_v2);
   srv.setCustomApi("/api/v1/getAvaibleEffects", HTTP_GET, getAvaibleEffects);
-  srv.setCustomApi("/api/v1/saveSettings",HTTP_POST, saveSettings);
+  srv.setCustomApi("/api/v1/saveSettings",HTTP_POST, saveSettings, saveSettingsBody);
   srv.setCustomApi("/api/v1/getSettings",HTTP_GET, getJsonSettings);
   srv.setCustomApi("/api/v1/login",HTTP_POST, login);
   srv.setCustomApi("/api/v1/saveInitialEffect",HTTP_POST, saveInitialSettings);

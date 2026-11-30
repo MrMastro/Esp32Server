@@ -1,17 +1,42 @@
 #include "Controllers.h"
 
-void saveSettings(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total)
+static const size_t SETTINGS_MAX_BODY = 4096;
+
+// Il body puo' arrivare a pezzi: si ricompone in request->_tempObject (liberato con free() dalla libreria
+// alla fine della richiesta). Senza credenziali non si conserva nulla.
+void saveSettingsBody(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total)
+{
+    if (total == 0 || total > SETTINGS_MAX_BODY)
+        return;
+    if (index == 0)
+    {
+        if (!isAuthorized(request))
+            return;
+        if (request->_tempObject != NULL)
+            free(request->_tempObject);
+        request->_tempObject = calloc(total + 1, 1); // +1: terminatore della stringa
+    }
+    if (request->_tempObject == NULL || index + len > total)
+        return;
+    memcpy((uint8_t *)request->_tempObject + index, data, len);
+}
+
+void saveSettings(AsyncWebServerRequest *request)
 {
     servicesCollector.takeExclusiveExecution();
     BasicResponse response;
 
-    // Crea una stringa per accumulare il body
-    String body = "";
-
-    // Accumula i dati del body
-    for (size_t i = 0; i < len; i++) {
-        body += (char)data[i];
+    if (!isAuthorized(request))
+    {
+        StatusInfo s = getStatusInfoByHttpCode(HTTP_CODE::Unauthorized);
+        response = BasicResponse(s);
+        String jsonResponse = dtoToJson(response);
+        request->send(s.getCode(), "application/json", jsonResponse);
+        servicesCollector.freeExclusiveExecution();
+        return;
     }
+
+    String body = request->_tempObject != NULL ? String((const char *)request->_tempObject) : String();
 
     SettingsModel settingModel;
 
@@ -37,7 +62,6 @@ void saveSettings(AsyncWebServerRequest *request, uint8_t *data, size_t len, siz
         return;
     }
     boolean result = ((SettingService *)servicesCollector.getService("SettingService"))->saveSettings(SETTINGS_FILE_LOCATION_PATH,settingModel);
-    ((CommandService *)servicesCollector.getService("CommandService"))->insertDelayedCommand(CMD::REBOOT, {}, 1000);
     if (!result)
     {
         StatusInfo s = getStatusInfoByHttpCode(HTTP_CODE::InternalServerError);
@@ -48,6 +72,8 @@ void saveSettings(AsyncWebServerRequest *request, uint8_t *data, size_t len, siz
         servicesCollector.freeExclusiveExecution();
         return;
     }
+    // riavvio solo se il salvataggio e' riuscito
+    ((CommandService *)servicesCollector.getService("CommandService"))->insertDelayedCommand(CMD::REBOOT, {}, 1000);
     StatusInfo s = getStatusInfoByHttpCode(HTTP_CODE::OK);
     s.setDescription("Impostazioni salvate con successo, il dispositivo verrà riavviato");
     response = BasicResponse(s);
