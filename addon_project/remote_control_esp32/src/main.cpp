@@ -868,47 +868,88 @@ static std::vector<String> wrapAddress(const String &text, size_t maxChars)
   return lines;
 }
 
-// Schermata della modalità SD. Con mDNS attivo l'indirizzo principale è http://<deviceName adattato>.local/
-// (va a capo se lungo, carattere più grande possibile in max 3 righe), con l'IP sotto come riserva.
-static void drawSdModeScreen(const String &mdnsHost, const String &ip)
+// Modalità SD, annuncio sulla rete (SW tenuto premuto): stato condiviso tra il task del tasto, quello
+// dell'annuncio e la schermata. DENTRO il lock.
+enum class SD_ANNOUNCE
 {
-  const int16_t CHAR_W = 6, CHAR_H = 8; // font del display a dimensione 1
-  const int16_t ADDRESS_TOP = 84, ADDRESS_BOTTOM = 168;
+  IDLE,
+  HOLDING, // SW premuto: barra
+  RUNNING,
+  DONE,
+  FAILED
+};
+static String sdMdnsHost = "";
+static bool sdSwAvailable = false; // joystick abilitato: SW si puo' usare
+static SD_ANNOUNCE sdAnnounce = SD_ANNOUNCE::IDLE;
+static const uint32_t SD_HOLD_SHOW_MS = 300;
+static const uint32_t SD_HOLD_MS = 2000;
+static const uint32_t SD_RESULT_MS = 2000;
 
-  displaySetOn(true);
+// Schermata della modalità SD: in grande l'IP (funziona anche quando il nome non si risolve), sotto il nome mDNS
+// su una o due righe, in fondo le istruzioni o lo stato dell'annuncio.
+static void drawSdModeScreen(uint32_t heldMs = 0)
+{
+  const int16_t CHAR_W = 6; // font del display a dimensione 1
+  const String &ip = wifiStatus.ip;
+
   gfx->fillScreen(RGB565_BLACK);
 
   // il font del display non ha le lettere accentate
   displayPrintCentered("MICRO SD", 8, 3, RGB565_CYAN);
   displayPrintCentered("in rete WiFi", 38, 2, RGB565_WHITE);
-  displayPrintCentered("http://", 62, 2, RGB565_YELLOW);
+  displayPrintCentered("http://", 66, 2, RGB565_YELLOW);
+  uint8_t ipSize = (int16_t)ip.length() * CHAR_W * 3 <= LCD_WIDTH - 6 ? 3 : 2;
+  displayPrintCentered(ip, 90, ipSize, RGB565_YELLOW);
 
-  String host = mdnsHost.length() > 0 ? mdnsHost + ".local/" : ip + "/";
-  uint8_t size = 1;
-  std::vector<String> lines;
-  for (uint8_t s = 3; s >= 1; s--)
+  if (sdMdnsHost.length() > 0)
   {
-    size = s;
-    lines = wrapAddress(host, (LCD_WIDTH - 6) / (CHAR_W * s));
-    if (lines.size() <= 3)
-      break;
-  }
-  const int16_t lineHeight = CHAR_H * size + 4;
-  const int16_t blockHeight = lines.size() * lineHeight - 4;
-  int16_t y = ADDRESS_TOP + (ADDRESS_BOTTOM - ADDRESS_TOP - blockHeight) / 2;
-  for (const String &line : lines)
-  {
-    displayPrintCentered(line, y, size, RGB565_YELLOW);
-    y += lineHeight;
+    uint8_t size = 2;
+    std::vector<String> lines = wrapAddress(sdMdnsHost + ".local", (LCD_WIDTH - 6) / (CHAR_W * size));
+    if (lines.size() > 2)
+    {
+      size = 1;
+      lines = wrapAddress(sdMdnsHost + ".local", (LCD_WIDTH - 6) / CHAR_W);
+    }
+    int16_t y = lines.size() > 1 ? 130 : 140;
+    for (const String &line : lines)
+    {
+      displayPrintCentered(line, y, size, RGB565_WHITE);
+      y += 8 * size + 4;
+    }
   }
 
-  if (mdnsHost.length() > 0)
-    displayPrintCentered("IP " + ip, 182, 2, RGB565_LIGHTGREY);
-  displayPrintCentered("riavvia per uscire", 216, 2, RGB565_DARKGREY);
+  switch (sdAnnounce)
+  {
+  case SD_ANNOUNCE::HOLDING:
+  {
+    displayPrintCentered("annuncia", 190, 2, RGB565_YELLOW);
+    const int16_t barX = 10, barY = 216, barW = LCD_WIDTH - 20, barH = 14;
+    gfx->drawRect(barX, barY, barW, barH, RGB565_YELLOW);
+    uint32_t done = constrain(heldMs, SD_HOLD_SHOW_MS, SD_HOLD_MS) - SD_HOLD_SHOW_MS;
+    gfx->fillRect(barX + 2, barY + 2, (int32_t)(barW - 4) * done / (SD_HOLD_MS - SD_HOLD_SHOW_MS), barH - 4,
+                  RGB565_YELLOW);
+    break;
+  }
+  case SD_ANNOUNCE::RUNNING:
+    displayPrintCentered("ANNUNCIO...", 200, 2, RGB565_YELLOW);
+    break;
+  case SD_ANNOUNCE::DONE:
+    displayPrintCentered("ANNUNCIO INVIATO", 200, 2, RGB565_GREEN);
+    break;
+  case SD_ANNOUNCE::FAILED:
+    displayPrintCentered("ANNUNCIO FALLITO", 200, 2, RGB565_RED);
+    break;
+  default:
+    if (sdSwAvailable)
+      displayPrintCentered("tieni SW: annuncia", 190, 2, RGB565_LIGHTGREY);
+    displayPrintCentered("riavvia per uscire", 214, 2, RGB565_DARKGREY);
+    break;
+  }
   displayFlush();
 }
 
-// Modalità SD: solo rete + WebDAV sulla microSD + seriale. Niente joystick, wireless, OTA, API.
+// Modalità SD: solo rete + WebDAV sulla microSD + seriale. Niente wireless, OTA, API; del joystick
+// si usa solo SW (annuncio sulla rete).
 static void runSdMode()
 {
   sdModeActive = true;
@@ -918,12 +959,18 @@ static void runSdMode()
   server.begin();
   // indirizzo con il nome al posto dell'IP: http://<deviceName adattato>.local/ (es. esp32-remote.local)
   String mdnsHost = mdnsBeginForWebDav(settings.deviceName);
+  sdMdnsHost = mdnsHost;
+  joystickConfig.loadFromFile(SD_JOYSTICK_CONFIG); // serve il pin di SW: niente calibrazione
+  sdSwAvailable = joystickConfig.enableJoystick;
+  if (sdSwAvailable)
+    joystick.begin(joystickConfig);
   String url = mdnsHost.length() > 0 ? "http://" + mdnsHost + ".local/" : "http://" + wifiStatus.ip + "/";
   Serial.println("[SD] modalita' SD attiva (micro SD in rete WiFi): in Esplora risorse \"Connetti unita' di rete\" -> " + url);
   if (mdnsHost.length() > 0)
     Serial.println("[SD] se il nome non viene trovato usa l'IP: http://" + wifiStatus.ip + "/");
   Serial.println("[SD] per uscire: reboot o stacca la corrente");
-  drawSdModeScreen(mdnsHost, wifiStatus.ip);
+  displaySetOn(true);
+  drawSdModeScreen();
   startSdModeTasks();
 }
 
@@ -1311,6 +1358,69 @@ static void startTasks()
   logInfo("[Main] Init procedure completed");
 }
 
+// Annuncio: nome mDNS e passata ARP (circa 2 s, fuori dal lock: WebDAV e schermo continuano)
+static void sdAnnounceTask(void *pvParameters)
+{
+  {
+    bool ok = sdMdnsHost.length() == 0 || mdnsAnnounce();
+    String error;
+    if (!deviceSearchArpAnnounce(error))
+    {
+      logWarning("[SD] annuncio ARP: " + error);
+      ok = false;
+    }
+    takeExclusiveExecution();
+    sdAnnounce = ok ? SD_ANNOUNCE::DONE : SD_ANNOUNCE::FAILED;
+    freeExclusiveExecution();
+    logInfo(ok ? "[SD] annuncio inviato" : "[SD] annuncio fallito");
+  } // gli oggetti vanno distrutti prima di vTaskDelete, che non ritorna
+  vTaskDelete(NULL);
+}
+
+// Modalità SD: SW tenuto premuto SD_HOLD_MS -> annuncio. Una pressione breve non fa nulla.
+static void sdButtonTask(void *pvParameters)
+{
+  const uint32_t BAR_REFRESH_MS = 50;
+  SD_ANNOUNCE shown = SD_ANNOUNCE::IDLE;
+  uint32_t shownMs = 0;
+  bool fired = false; // una sola volta per pressione
+  while (true)
+  {
+    takeExclusiveExecution();
+    joystick.setToggleEnabled(false);
+    joystick.read();
+    uint32_t held = joystick.heldMs();
+    uint32_t now = millis();
+    if (held == 0)
+      fired = false;
+
+    if (sdAnnounce == SD_ANNOUNCE::IDLE || sdAnnounce == SD_ANNOUNCE::HOLDING)
+    {
+      if (held >= SD_HOLD_MS && !fired)
+      {
+        fired = true;
+        displaySetOn(true); // l'esito si vede anche se lo schermo era spento
+        sdAnnounce = SD_ANNOUNCE::RUNNING;
+        if (xTaskCreate(sdAnnounceTask, "SdAnnounceTask", STACK_SIZE_JOYSTICK, NULL, 1, NULL) != pdPASS)
+          sdAnnounce = SD_ANNOUNCE::FAILED;
+      }
+      else
+        sdAnnounce = held >= SD_HOLD_SHOW_MS && !fired ? SD_ANNOUNCE::HOLDING : SD_ANNOUNCE::IDLE;
+    }
+    else if (sdAnnounce == shown && sdAnnounce != SD_ANNOUNCE::RUNNING && now - shownMs >= SD_RESULT_MS)
+      sdAnnounce = SD_ANNOUNCE::IDLE;
+
+    if (sdAnnounce != shown || (sdAnnounce == SD_ANNOUNCE::HOLDING && now - shownMs >= BAR_REFRESH_MS))
+    {
+      shown = sdAnnounce;
+      shownMs = now;
+      drawSdModeScreen(held);
+    }
+    freeExclusiveExecution();
+    vTaskDelay(TASK_DELAY_TICKS);
+  }
+}
+
 // Modalità SD: seriale (reboot, info...), WebDAV (apiServerTask: OTA non è avviato, quindi solo
 // server.handleClient) e comandi ritardati / tasto BOOT per spegnere lo schermo.
 static void startSdModeTasks()
@@ -1320,6 +1430,8 @@ static void startSdModeTasks()
 
   xTaskCreate(serialCableTask, "SerialCableTaskExecution", STACK_SIZE_SERIAL, NULL, PRIORITY_SERIAL, NULL);
   xTaskCreate(apiServerTask, "WebDavServerTaskExecution", STACK_SIZE_SERVER, NULL, PRIORITY_SERVER, NULL);
+  if (sdSwAvailable)
+    xTaskCreate(sdButtonTask, "SdButtonTaskExecution", STACK_SIZE_JOYSTICK, NULL, PRIORITY_JOYSTICK, NULL);
   xTaskCreate(commandDelayedTask, "CommandDelayedTaskExecution", STACK_SIZE_DELAYED_TASK, NULL, PRIORITY_DELAYED_TASK, NULL);
 }
 

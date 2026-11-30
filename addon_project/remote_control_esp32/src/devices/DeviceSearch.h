@@ -44,4 +44,8 @@ const DeviceSearchStatus &deviceSearchStatus();
 // true UNA volta quando la ricerca e' finita (DONE, FAILED, CANCELLED)
 bool deviceSearchTakeFinished();
 
+// Una richiesta ARP broadcast a ogni indirizzo della sottorete: chi la riceve impara il nostro MAC (modalita' SD,
+// annuncio al PC). Bloccante (circa 2 s): l'unica da chiamare FUORI dal lock. false + error se non c'e' rete.
+bool deviceSearchArpAnnounce(String &error);
+
 #endif // DEVICE_SEARCH_H

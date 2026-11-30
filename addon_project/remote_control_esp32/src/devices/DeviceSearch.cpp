@@ -335,15 +335,9 @@ static bool askHello(const Host &host, FoundDevice &device)
   return false;
 }
 
-// false + error se fallisce; true anche se annullata
-static bool runSearch(String &error)
+// Sottorete da percorrere (la nostra, al massimo un /24). false + error se non c'e' rete
+static bool scanSetup(Scan &scan, String &error)
 {
-  // un accoppiamento in corso tiene occupata la radio e rimette voci ARP: si aspetta che finisca
-  while (wirelessManagerPairing() && !cancelled)
-    delay(50);
-  if (cancelled)
-    return true;
-
   bool station = WiFi.status() == WL_CONNECTED;
   IPAddress ip = station ? WiFi.localIP() : WiFi.softAPIP();
   IPAddress mask = station ? WiFi.subnetMask() : IPAddress(255, 255, 255, 0);
@@ -352,7 +346,6 @@ static bool runSearch(String &error)
     error = "rete non collegata";
     return false;
   }
-  Scan scan;
   scan.ownIp = (uint32_t)ip;
   scan.gateway = station ? (uint32_t)WiFi.gatewayIP() : 0;
   uint32_t hostMask = lwip_ntohl((uint32_t)mask) | 0xFFFFFF00UL; // reti piu' grandi: solo il nostro /24
@@ -364,6 +357,21 @@ static bool runSearch(String &error)
   }
   scan.first = (lwip_ntohl(scan.ownIp) & hostMask) + 1;
   scan.count = size - 2;
+  return true;
+}
+
+// false + error se fallisce; true anche se annullata
+static bool runSearch(String &error)
+{
+  // un accoppiamento in corso tiene occupata la radio e rimette voci ARP: si aspetta che finisca
+  while (wirelessManagerPairing() && !cancelled)
+    delay(50);
+  if (cancelled)
+    return true;
+
+  Scan scan;
+  if (!scanSetup(scan, error))
+    return false;
 
   for (const EspDevice &device : espDevicesList()) // la lista non cambia dopo l'avvio
     removeStaticArp(device.ip);
@@ -429,6 +437,23 @@ static void searchTask(void *pvParameters)
     freeExclusiveExecution();
   } // gli oggetti vanno distrutti prima di vTaskDelete, che non ritorna
   vTaskDelete(NULL);
+}
+
+bool deviceSearchArpAnnounce(String &error)
+{
+  Scan scan;
+  if (!scanSetup(scan, error))
+    return false;
+  for (uint32_t offset = 0; offset < scan.count; offset += ARP_BATCH)
+  {
+    if (!arpStep(scan, offset, (int)min<uint32_t>(ARP_BATCH, scan.count - offset), nullptr))
+    {
+      error = "rete non disponibile";
+      return false;
+    }
+    delay(ARP_BATCH_MS);
+  }
+  return true;
 }
 
 bool deviceSearchStart(bool dryRun, bool sdAvailable, String &error)

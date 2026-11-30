@@ -236,17 +236,20 @@ può aprire da **Esplora risorse via WiFi** (WebDAV):
 
 1. dal monitor seriale scrivi `microsd` o `fileremote` (se la microSD non c'è il comando viene ignorato),
    oppure dal [menu](#menu-boot--sw) scegli **FILE REMOTE**;
-2. la scheda si riavvia in modalità SD e lo schermo mostra l'indirizzo con il nome del dispositivo,
-   es. `http://esp32-remote.local/` (mDNS), più l'IP come riserva e la scritta "Connetti unita' di rete".
+2. la scheda si riavvia in modalità SD e lo schermo mostra in grande l'IP e sotto il nome del dispositivo,
+   es. `http://esp32-remote.local/` (mDNS). Se il nome non si risolve usa l'IP.
    Il nome deriva da `deviceName` di `main_settings.json`: minuscolo, con `_`, spazi e punti sostituiti
    da `-` (negli indirizzi di rete il `_` non è valido), es. `ESP32_Remote` → `esp32-remote.local`;
 3. in Esplora risorse: tasto destro su *Questo PC* → **Connetti unità di rete** → cartella
    `http://esp32-remote.local/` (se il nome non viene trovato usa l'IP, es. `http://172.17.252.107/`) (oppure scrivi `\\172.17.252.107\DavWWWRoot` nella barra degli indirizzi);
-4. per uscire: `reboot` dal monitor seriale, oppure stacca la corrente. La richiesta vale per un solo
+4. se l'indirizzo non si apre (es. PC collegato dopo l'avvio, hotspot che non inoltra i multicast): **tieni
+   premuto SW per 2 secondi**. Il telecomando riannuncia il nome e si presenta a tutta la rete (ARP); riprova
+   entro un paio di minuti;
+5. per uscire: `reboot` dal monitor seriale, oppure stacca la corrente. La richiesta vale per un solo
    avvio (flag in NVS cancellato all'avvio), quindi ogni riavvio successivo torna alla modalità normale.
 
 In modalità SD girano solo rete, server WebDAV (porta 80, radice = radice della microSD) e seriale
-(`reboot`, `info`, `info_ip`, `help`); niente joystick, wireless, OTA, API impostazioni. Il tasto BOOT
+(`reboot`, `info`, `info_ip`, `help`); niente joystick (tranne SW), wireless, OTA, API impostazioni. Il tasto BOOT
 spegne/accende lo schermo come di consueto. Velocità misurata: ~280 KB/s in scrittura, ~235 KB/s in lettura.
 
 Note per Windows:

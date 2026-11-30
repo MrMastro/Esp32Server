@@ -12,4 +12,8 @@ String mdnsHostnameFromDeviceName(const String &deviceName);
 // Restituisce il nome usato (senza ".local"), stringa vuota se mDNS non è partito.
 String mdnsBeginForWebDav(const String &deviceName);
 
+// Ripete l'annuncio del nome (dopo mdnsBeginForWebDav): chi si e' collegato dopo l'avvio lo impara senza doverlo
+// chiedere (su alcuni hotspot la domanda, in multicast, non arriva).
+bool mdnsAnnounce();
+
 #endif // MDNS_NAME_H
