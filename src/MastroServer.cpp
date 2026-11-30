@@ -19,6 +19,18 @@ bool MastroServer::isOtaInProgress()
 {
     return otaInProgress;
 }
+
+// Durante l'OTA il server risponde 503 a tutto, senza arrivare ai controller (comandi, effetti, accoppiamento).
+// Va aggiunto prima di ogni altro handler: vince il primo che accetta la richiesta.
+class OtaGuardHandler : public AsyncWebHandler
+{
+public:
+    bool canHandle(AsyncWebServerRequest *request) override { return otaInProgress; }
+    void handleRequest(AsyncWebServerRequest *request) override
+    {
+        request->send(503, "application/json", "{\"status\":\"error\",\"message\":\"aggiornamento OTA in corso\"}");
+    }
+};
 // DNSServer dnsServer;
 
 MastroServer::MastroServer()
@@ -78,6 +90,7 @@ MastroServer::MastroServer(AsyncWebServer *webServer, String mode, String ssid, 
 
     //init default route
     logInfoln("Set Route");
+    webServer->addHandler(new OtaGuardHandler());
     setRoutes();
     //beginListFiles("/www");
 
@@ -360,8 +373,9 @@ void MastroServer::initOta(String deviceName, String devicePassword)
       // Modem sleep spento durante l'OTA: con il sleep attivo la radio si sveglia
       // solo ai beacon (~100 ms) e il trasferimento TCP diventa lentissimo / va in timeout
       otaPrevWifiSleep = WiFi.getSleep();
-      WiFi.setSleep(false);
+      // prima si ferma chi usa la radio (ESP-NOW), che altrimenti potrebbe rimettere il modem sleep
       if (otaStartHook) otaStartHook();
+      WiFi.setSleep(false);
 
       String type;
       if (ArduinoOTA.getCommand() == U_FLASH)
@@ -382,9 +396,13 @@ void MastroServer::initOta(String deviceName, String devicePassword)
       if (step != lastStep) { lastStep = step; Serial.printf("OTA progress: %u%%\n", step * 10); } })
         .onError([](ota_error_t error)
                  {
-      otaInProgress = false;
-      WiFi.setSleep(otaPrevWifiSleep);
-      if (otaStopHook) otaStopHook();
+      // errore prima dell'inizio (password, spazio): niente e' stato messo in pausa, niente da ripristinare
+      if (otaInProgress)
+      {
+        WiFi.setSleep(otaPrevWifiSleep);
+        if (otaStopHook) otaStopHook();
+        otaInProgress = false;
+      }
       Serial.printf("Error[%u]: ", error);
       if (error == OTA_AUTH_ERROR) Serial.println("Auth Failed");
       else if (error == OTA_BEGIN_ERROR) Serial.println("Begin Failed");

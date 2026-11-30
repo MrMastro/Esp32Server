@@ -1,6 +1,7 @@
 #include "FsWebDav.h"
 
 #include <esp_arduino_version.h>
+#include <sys/stat.h>
 #include <time.h>
 #include <vector>
 
@@ -9,6 +10,16 @@ static fs::FS *davFs = nullptr;
 static FsWebDavBytesFn davTotalBytes = nullptr;
 static FsWebDavBytesFn davUsedBytes = nullptr;
 #define DAVFS (*davFs)
+
+// Punto di mount di LittleFS (quello di default di LittleFS.begin())
+static const char *DAV_MOUNT = "/littlefs";
+
+// Al posto di exists(): nel core 2.x quella apre il file e, se manca, scrive un errore sulla seriale
+static bool pathExists(const String &path)
+{
+  struct stat st;
+  return ::stat((String(DAV_MOUNT) + path).c_str(), &st) == 0;
+}
 
 // Data usata quando il file non ha un orario valido (niente RTC/NTP: FAT scrive 1980)
 static const time_t FALLBACK_TIME = 1735689600; // 2025-01-01 00:00:00 UTC
@@ -130,7 +141,7 @@ static String nameOf(const String &path)
 
 static bool isDirectory(const String &path)
 {
-  if (path != "/" && !DAVFS.exists(path))
+  if (path != "/" && !pathExists(path))
     return false;
   File f = DAVFS.open(path);
   if (!f)
@@ -193,7 +204,7 @@ static bool isHiddenEntry(const String &name)
 static std::vector<String> listChildren(const String &dirPath)
 {
   std::vector<String> children;
-  if (dirPath != "/" && !DAVFS.exists(dirPath))
+  if (dirPath != "/" && !pathExists(dirPath))
     return children;
   File dir = DAVFS.open(dirPath);
   if (!dir || !dir.isDirectory())
@@ -224,7 +235,7 @@ static bool removeRecursive(const String &path)
 
 static bool copyFile(const String &from, const String &to)
 {
-  if (!DAVFS.exists(from))
+  if (!pathExists(from))
     return false;
   File in = DAVFS.open(from, FILE_READ);
   if (!in)
@@ -255,7 +266,7 @@ static bool copyRecursive(const String &from, const String &to)
 {
   if (!isDirectory(from))
     return copyFile(from, to);
-  if (!DAVFS.exists(to) && !DAVFS.mkdir(to))
+  if (!pathExists(to) && !DAVFS.mkdir(to))
     return false;
   for (const String &child : listChildren(from))
   {
@@ -321,7 +332,7 @@ static String propfindEntry(File &f, const String &path, bool withQuota)
 static void handlePropfind(WebServer &server, const String &path)
 {
   File f;
-  if (path == "/" || DAVFS.exists(path))
+  if (path == "/" || pathExists(path))
     f = DAVFS.open(path);
   if (!f)
   {
@@ -358,7 +369,7 @@ static void handlePropfind(WebServer &server, const String &path)
 static void handleGet(WebServer &server, const String &path, bool headOnly)
 {
   File f;
-  if (path == "/" || DAVFS.exists(path))
+  if (path == "/" || pathExists(path))
     f = DAVFS.open(path, FILE_READ);
   if (!f)
   {
@@ -406,7 +417,7 @@ static void handleDelete(WebServer &server, const String &path)
     sendEmpty(server, 403);
     return;
   }
-  if (!DAVFS.exists(path))
+  if (!pathExists(path))
   {
     sendEmpty(server, 404);
     return;
@@ -416,7 +427,7 @@ static void handleDelete(WebServer &server, const String &path)
 
 static void handleMkcol(WebServer &server, const String &path)
 {
-  if (DAVFS.exists(path))
+  if (pathExists(path))
   {
     sendEmpty(server, 405);
     return;
@@ -437,7 +448,7 @@ static void handleMoveCopy(WebServer &server, const String &path, bool move)
     sendEmpty(server, 400);
     return;
   }
-  if (!DAVFS.exists(path))
+  if (!pathExists(path))
   {
     sendEmpty(server, 404);
     return;
@@ -448,7 +459,7 @@ static void handleMoveCopy(WebServer &server, const String &path, bool move)
     return;
   }
 
-  bool existed = DAVFS.exists(destination);
+  bool existed = pathExists(destination);
   if (existed)
   {
     if (server.header("Overwrite") == "F")
@@ -471,7 +482,7 @@ static void handleMoveCopy(WebServer &server, const String &path, bool move)
 static void handleLock(WebServer &server, const String &uri, const String &path)
 {
   int code = 200;
-  if (!DAVFS.exists(path))
+  if (!pathExists(path))
   {
     File f = DAVFS.open(path, FILE_WRITE);
     if (!f)
@@ -500,7 +511,7 @@ static void handleLock(WebServer &server, const String &uri, const String &path)
 // PROPPATCH: Windows prova a impostare le date dei file; si risponde "fatto" senza modificare nulla
 static void handleProppatch(WebServer &server, const String &uri, const String &path)
 {
-  if (!DAVFS.exists(path))
+  if (!pathExists(path))
   {
     sendEmpty(server, 404);
     return;
@@ -546,7 +557,7 @@ private:
 
   static size_t sizeOf(const String &path)
   {
-    if (!DAVFS.exists(path)) // open() su un file che manca scriverebbe un errore nel log
+    if (!pathExists(path)) // open() su un file che manca scriverebbe un errore sulla seriale
       return 0;
     File f = DAVFS.open(path, FILE_READ);
     size_t size = f ? f.size() : 0;
@@ -557,7 +568,7 @@ private:
 
   static void removeIfExists(const String &path)
   {
-    if (DAVFS.exists(path))
+    if (pathExists(path))
       DAVFS.remove(path);
   }
 
@@ -567,7 +578,7 @@ private:
   bool commitPut(size_t expected)
   {
     const String tmp = putPath + PUT_TMP_SUFFIX, bak = putPath + PUT_BAK_SUFFIX;
-    if (!DAVFS.exists(tmp) || sizeOf(tmp) != expected)
+    if (!pathExists(tmp) || sizeOf(tmp) != expected)
       return false;
     if (expected == 0 && sizeOf(putPath) > 0)
     {
@@ -592,7 +603,7 @@ private:
   {
     const String bak = putPath + PUT_BAK_SUFFIX;
     removeIfExists(putPath + PUT_TMP_SUFFIX);
-    if (DAVFS.exists(bak) && sizeOf(putPath) == 0)
+    if (pathExists(bak) && sizeOf(putPath) == 0)
       DAVFS.rename(bak, putPath);
   }
 
@@ -612,7 +623,7 @@ private:
       putExisted = false;
       if (!uriToPath(uri, putPath) || putPath == "/" || !isDirectory(parentOf(putPath)) || isDirectory(putPath))
         return;
-      putExisted = DAVFS.exists(putPath);
+      putExisted = pathExists(putPath);
       // si scrive su un file a parte: l'originale resta intatto finche' non e' arrivato tutto
       putFile = DAVFS.open(putPath + PUT_TMP_SUFFIX, FILE_WRITE);
       putOk = (bool)putFile;
@@ -656,6 +667,13 @@ private:
       return true;
     }
 
+    // i browser la chiedono sempre: non c'e' e non serve. Si risponde senza cercarla
+    if (path == "/favicon.ico" && (method == HTTP_GET || method == HTTP_HEAD))
+    {
+      sendEmpty(server, 204);
+      return true;
+    }
+
     switch (method)
     {
     case HTTP_OPTIONS:
@@ -681,7 +699,7 @@ private:
         File f;
         if (path != "/" && isDirectory(parentOf(path)) && !isDirectory(path))
         {
-          putExisted = DAVFS.exists(path);
+          putExisted = pathExists(path);
           if (!putExisted || sizeOf(path) == 0)
             f = DAVFS.open(path, FILE_WRITE);
         }

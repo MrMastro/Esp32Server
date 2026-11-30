@@ -18,4 +18,9 @@ bool wirelessReceiverBegin(WirelessDirectionHandler onDirection, uint32_t sessio
 // Attende un pacchetto fino a waitMs e lo elabora.
 void wirelessReceiverProcess(uint32_t waitMs);
 
+// OTA: ESP-NOW spento e ricevitore fermo (non tocca piu' la radio ne' il modem sleep) fino a Resume. Se l'OTA
+// fallisce si riparte da riposo: il telecomando si ricollega da solo. Senza effetto se il ricevitore non e' avviato.
+void wirelessReceiverPause();
+void wirelessReceiverResume();
+
 #endif // WIRELESS_RECEIVER_H

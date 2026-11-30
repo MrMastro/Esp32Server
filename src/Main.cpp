@@ -269,14 +269,14 @@ void setup(void)
   }
 #else
   // OTA (WiFi/AP only, and only with "ota_upload": true): during the update the other tasks are
-  // paused (busy flag), so they don't compete for CPU and flash with the transfer.
+  // paused (isBusyForServiceApi() is true for the whole OTA), ESP-NOW is off and HTTP answers 503, so they don't compete for CPU and flash with the transfer.
   if (s.otaUpload && mastroServer.isAvaible())
   {
     serialService.logInfoln("OTA upload enabled", "MAIN");
     mastroServer.initOta(s.deviceName, s.devicePassword);
     MastroServer::setOtaHooks(
-        []() { if (!servicesCollector.isBusyForServiceApi()) servicesCollector.takeExclusiveExecution(); },
-        []() { if (servicesCollector.isBusyForServiceApi()) servicesCollector.freeExclusiveExecution(); });
+        []() { wirelessReceiverPause(); },
+        []() { wirelessReceiverResume(); });
     xTaskCreate(webOtaServerTask, "WebOtaServerTaskExecution", STACK_SIZE_OTA, NULL, PRIORITY_OTA, NULL);
   }
 #endif
@@ -381,7 +381,7 @@ void webOtaServerTask(void *pvParameters)
   serialService.logInfoln("Web Task execution (OTA)", "MAIN");
   while (true)
   {
-    // Not gated by the busy flag: the OTA hooks set it themselves during the update.
+    // Not gated by the busy flag: it is the only task that must run during the update.
     // handle() only checks for an incoming UDP invite; the whole transfer runs inside it.
     mastroServer.handleOta();
     vTaskDelay(20 / portTICK_PERIOD_MS);

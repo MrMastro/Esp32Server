@@ -16,6 +16,8 @@ static const uint32_t UNKNOWN_SESSION_INTERVAL_MS = 1000;  // al massimo un UNKN
 static QueueHandle_t rxQueue = nullptr;
 static WirelessDirectionHandler directionHandler = nullptr;
 static bool ready = false;
+static volatile bool paused = false;     // OTA in corso
+static volatile bool processing = false; // pacchetto in elaborazione nel task wireless
 
 // Stato legato all'accoppiamento corrente: si azzera quando cambia generation
 static uint32_t currentGeneration = 0;
@@ -43,7 +45,7 @@ static uint32_t lastUnknownSessionMs = 0;
 // Callback ESP-NOW (core 2.x / ESP-IDF 4.4): gira nel task WiFi, quindi solo copia in coda
 static void onEspNowRecv(const uint8_t *mac, const uint8_t *data, int len)
 {
-  if (len != (int)sizeof(WirelessPacket))
+  if (paused || len != (int)sizeof(WirelessPacket))
     return;
   RxItem item;
   memcpy(item.mac, mac, WIRELESS_MAC_LEN);
@@ -186,7 +188,50 @@ bool wirelessReceiverBegin(WirelessDirectionHandler onDirection, uint32_t sessio
   return true;
 }
 
+void wirelessReceiverPause()
+{
+  if (!ready || paused)
+    return;
+  paused = true;
+  // il pacchetto che il task wireless sta elaborando (altro core) deve finire prima di spegnere ESP-NOW
+  for (int i = 0; processing && i < 50; i++)
+    vTaskDelay(pdMS_TO_TICKS(10));
+  esp_now_unregister_recv_cb();
+  esp_now_deinit();
+  xQueueReset(rxQueue);
+}
+
+void wirelessReceiverResume()
+{
+  if (!ready || !paused)
+    return;
+  inSession = false;
+  esp_err_t err = esp_now_init();
+  if (err != ESP_OK)
+    Serial.printf("[Wireless] esp_now_init dopo l'OTA fallito: %s\n", esp_err_to_name(err));
+  else
+    esp_now_register_recv_cb(onEspNowRecv);
+  WiFi.setSleep(true); // riposo
+  paused = false;
+}
+
+static void processPacket(uint32_t waitMs);
+
 void wirelessReceiverProcess(uint32_t waitMs)
+{
+  // processing prima di guardare paused: wirelessReceiverPause() non puo' infilarsi nel mezzo
+  processing = true;
+  if (paused)
+  {
+    processing = false;
+    vTaskDelay(pdMS_TO_TICKS(50));
+    return;
+  }
+  processPacket(waitMs);
+  processing = false;
+}
+
+static void processPacket(uint32_t waitMs)
 {
   if (!ready)
   {
@@ -199,7 +244,10 @@ void wirelessReceiverProcess(uint32_t waitMs)
     endSession("nessun movimento per " + String(sessionTimeoutMs / 1000) + " s");
 
   RxItem item;
-  if (xQueueReceive(rxQueue, &item, pdMS_TO_TICKS(waitMs)) != pdTRUE)
+  processing = false; // in attesa sulla coda non si usa la radio
+  bool received = xQueueReceive(rxQueue, &item, pdMS_TO_TICKS(waitMs)) == pdTRUE;
+  processing = true;
+  if (!received || paused)
     return;
 
   RemotePairing pairing;
