@@ -1,0 +1,42 @@
+import { CapacitorHttp, type HttpResponse } from '@capacitor/core'
+import ConstantApiList from '../constants/apiList'
+import GenericErrorException from '../exceptions/GenericErrorException'
+import NoConnectException from '../exceptions/NoConnectException'
+import UnauthorizedErrorException from '../exceptions/UnauthorizedErrorException'
+
+// Richieste HTTP native verso gli ESP32 (nessun vincolo CORS su Android).
+// Qualsiasi esito diverso da 2xx diventa un'eccezione.
+const request = async (
+  method: 'GET' | 'POST',
+  host: string,
+  path: string,
+  query: string,
+  data: unknown,
+  timeoutMs: number,
+): Promise<HttpResponse> => {
+  let response: HttpResponse
+  try {
+    response = await CapacitorHttp.request({
+      method,
+      url: `http://${host}${path}${query ? `?${query}` : ''}`,
+      headers: { Accept: 'application/json', ...(method === 'POST' && { 'Content-Type': 'application/json' }) },
+      ...(method === 'POST' && { data }),
+      connectTimeout: timeoutMs,
+      readTimeout: timeoutMs,
+    })
+  } catch (error) {
+    throw new NoConnectException(error instanceof Error ? error.message : undefined)
+  }
+  if (response.status >= 200 && response.status < 300) return response
+  if (response.status === 401 || response.status === 403) throw new UnauthorizedErrorException()
+  throw new GenericErrorException(`HTTP ${response.status}`)
+}
+
+const HttpUtils = {
+  getCustom: (host: string, path: string, query = '', timeoutMs = ConstantApiList.timeoutMs) =>
+    request('GET', host, path, query, undefined, timeoutMs),
+  postCustom: (host: string, path: string, query: string, data: unknown, timeoutMs = ConstantApiList.timeoutMs) =>
+    request('POST', host, path, query, data, timeoutMs),
+}
+
+export default HttpUtils

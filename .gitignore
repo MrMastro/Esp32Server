@@ -83,20 +83,46 @@ data/settings/example/mySettings.json
 # dipendenze npm (ovunque)
 node_modules/
 
-addon_project/web_app/led-espert/.continue
-
-addon_project/web_app/led-espert_2/mastro-led-control-cordova/node_modules
-addon_project/web_app/led-espert_2/mastro-led-control-cordova/platforms
+# Web app (Cordova e Capacitor): chiavi di firma, pacchetti, log e file locali
+addon_project/web_app/**/*.jks
+addon_project/web_app/**/*.keystore
+addon_project/web_app/**/*.p12
+addon_project/web_app/**/*.apk
+addon_project/web_app/**/*.aab
+addon_project/web_app/**/*.log
+addon_project/web_app/**/*.tmp
+addon_project/web_app/**/*.temp
+addon_project/web_app/**/.env
+addon_project/web_app/**/.env.*
+addon_project/web_app/**/.continue/
+addon_project/web_app/**/Thumbs.db
+# password della firma di release
+addon_project/web_app/**/release-signing.properties
+addon_project/web_app/**/keystore.properties
+addon_project/web_app/mastro-led-control-cordova/build.json
 
 # Cordova (ex .gitignore locale di mastro-led-control-cordova)
 addon_project/web_app/mastro-led-control-cordova/.idea
 addon_project/web_app/mastro-led-control-cordova/plugins/
 addon_project/web_app/mastro-led-control-cordova/platforms/
 
-# Android (Capacitor) dell'app Vue
-addon_project/web_app/mastro-led-control-vue/led-espert/android/.idea
-addon_project/web_app/mastro-led-control-vue/led-espert/android/.gradle
-addon_project/web_app/mastro-led-control-vue/led-espert/android/local.properties
+# Capacitor (Vue): output generati e file locali
+addon_project/web_app/mastro-led-control-capacitor/dist/
+addon_project/web_app/mastro-led-control-capacitor/.vite/
+addon_project/web_app/mastro-led-control-capacitor/*.tsbuildinfo
+addon_project/web_app/mastro-led-control-capacitor/.idea/
+# android/ si versiona (manifest e codice nativo), tranne file generati o locali
+addon_project/web_app/mastro-led-control-capacitor/android/.gradle/
+addon_project/web_app/mastro-led-control-capacitor/android/.idea/
+addon_project/web_app/mastro-led-control-capacitor/android/.kotlin/
+addon_project/web_app/mastro-led-control-capacitor/android/local.properties
+addon_project/web_app/mastro-led-control-capacitor/android/captures/
+addon_project/web_app/mastro-led-control-capacitor/android/.cxx/
+addon_project/web_app/mastro-led-control-capacitor/android/capacitor-cordova-android-plugins/
+addon_project/web_app/mastro-led-control-capacitor/android/app/src/main/assets/public/
+addon_project/web_app/mastro-led-control-capacitor/android/app/src/main/assets/capacitor.config.json
+addon_project/web_app/mastro-led-control-capacitor/android/app/src/main/assets/capacitor.plugins.json
+addon_project/web_app/mastro-led-control-capacitor/android/app/src/main/res/xml/config.xml
 
 # ---------------------------------------------------------------------
 # addon_project/remote_control_esp32
