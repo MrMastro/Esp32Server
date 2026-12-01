@@ -276,7 +276,7 @@
                     <label class="form-label text-center form-label-title" style="font-size: 12px; text-align: left; min-width: 90px;">Joystick fisico</label>
                   </div>
                   <div class="text-center d-xl-flex flex-column justify-content-xl-center align-items-xl-center containerOfComponent">
-                    <input v-model="form.joystickSettings.enableJoystick" class="form-check-input" type="checkbox" style="width: 30px; height: 30px;" />
+                    <input :checked="physicalJoystick" :disabled="form.joystickSettings.remoteControlWireless" @change="form.joystickSettings.enableJoystick = $event.target.checked" class="form-check-input" type="checkbox" style="width: 30px; height: 30px;" />
                   </div>
                 </div>
 
@@ -286,7 +286,7 @@
                     <label class="form-label text-center form-label-title" style="font-size: 12px; text-align: left; min-width: 90px;">Pin Switch</label>
                   </div>
                   <div class="text-center d-xl-flex flex-column justify-content-xl-center align-items-xl-center containerOfComponent">
-                    <input v-model.number="form.joystickSettings.pinSwitch" type="number" min="0" max="39" style="width: 80px;" />
+                    <input v-model.number="form.joystickSettings.pinSwitch" :disabled="!physicalJoystick" type="number" min="0" max="39" style="width: 80px;" />
                   </div>
                 </div>
 
@@ -296,7 +296,7 @@
                     <label class="form-label text-center form-label-title" style="font-size: 12px; text-align: left; min-width: 90px;">Pin X (analogico)</label>
                   </div>
                   <div class="text-center d-xl-flex flex-column justify-content-xl-center align-items-xl-center containerOfComponent">
-                    <input v-model.number="form.joystickSettings.pinAnalogX" type="number" min="0" max="39" style="width: 80px;" />
+                    <input v-model.number="form.joystickSettings.pinAnalogX" :disabled="!physicalJoystick" type="number" min="0" max="39" style="width: 80px;" />
                   </div>
                 </div>
 
@@ -306,7 +306,7 @@
                     <label class="form-label text-center form-label-title" style="font-size: 12px; text-align: left; min-width: 90px;">Pin Y (analogico)</label>
                   </div>
                   <div class="text-center d-xl-flex flex-column justify-content-xl-center align-items-xl-center containerOfComponent">
-                    <input v-model.number="form.joystickSettings.pinAnalogY" type="number" min="0" max="39" style="width: 80px;" />
+                    <input v-model.number="form.joystickSettings.pinAnalogY" :disabled="!physicalJoystick" type="number" min="0" max="39" style="width: 80px;" />
                   </div>
                 </div>
 
@@ -367,6 +367,13 @@ const form = ref(emptySettings())
 const errorMessage = ref('')
 const original = ref(emptySettings()) // valori letti dal dispositivo
 
+// Come usePhysicalJoystick() del firmware: il telecomando wireless disattiva il joystick fisico.
+// enableJoystick non si tocca, così spegnendo il telecomando torna il valore di prima.
+const physicalJoystick = computed(() => {
+  const joystick = form.value.joystickSettings
+  return !!joystick && joystick.enableJoystick && !joystick.remoteControlWireless
+})
+
 // Impostazioni da cui dipende il telecomando (remote_control_esp32): si avvisa solo se cambiano.
 const remoteWarnings = computed(() => {
   const before = original.value
@@ -426,6 +433,10 @@ defineExpose({ show, hide })
 .alert-warning li {
   text-align: left !important;
 }
+input:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
 select option:disabled {
   color: #777;
 }
@@ -475,6 +486,7 @@ select option:disabled {
 }
 .modal-body .containerOfComponent {
   width: auto !important;
+  min-width: 0;
   height: auto !important;
   margin: 0;
   padding: 0;
@@ -491,6 +503,12 @@ select option:disabled {
   height: auto !important;
   margin: 0 !important;
   flex: 1;
+  min-width: 0;
+}
+.modal-body .containerOfComponent input[type='number'] {
+  min-width: 0;
+  max-width: 80px !important;
+  margin: 0 !important;
 }
 .modal-body .containerOfComponent .form-label {
   min-width: 0 !important;
@@ -507,5 +525,22 @@ select option:disabled {
 .modal-body .containerOfComponent input[type='password'],
 .modal-body .containerOfComponent select {
   width: 100% !important;
+}
+/* strisce: casella, quantità e pin su tre colonne */
+.modal-body .containerOfComponent > div > input.d-xl-flex[type='number'] {
+  width: 100% !important;
+  max-width: 55px !important;
+}
+/* schermi stretti */
+@media (max-width: 345px) {
+  .modal-body {
+    padding: 8px;
+  }
+  .modal-body .card {
+    padding: 8px;
+  }
+  .modal-body .containerOfComponent > div > input[type='number'] {
+    width: 44px !important;
+  }
 }
 </style>

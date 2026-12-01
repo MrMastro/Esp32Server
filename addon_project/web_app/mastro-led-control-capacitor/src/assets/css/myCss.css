@@ -100,59 +100,88 @@
   background-color: rgb(5, 141, 39);
 }
 
-.labelWrong {
-  margin-top: 10px;
-  color: rgb(82, 0, 7);
-  background-color: rgba(95,93,93,0.93);
-  border-radius: 16px;
+/* Messaggi sotto i campi: il riquadro contiene sempre tutto il testo, anche su più righe */
+.labelWrong,
+.labelIpWrong,
+.labelIpRight,
+.labelIpNeutral {
+  display: block;
+  margin-top: 8px;
+  padding: 6px 12px;
+  border-radius: 10px;
   font-weight: bold;
-  font-size: 15px;
+  font-size: 14px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
 }
 
+.labelWrong,
 .labelIpWrong {
-  margin-top: 5px;
-  color: rgb(82, 0, 7);
-  background-color: rgba(95,93,93,0.93);
-  border-radius: 16px;
-  font-weight: bold;
-  font-size: 15px;
+  color: #ffb3b3;
+  background-color: #4a2326;
 }
 
 .labelIpRight {
-  margin-top: 5px;
-  color: rgb(5, 141, 39);
-  background-color: rgba(95,93,93,0.93);
-  border-radius: 16px;
-  font-weight: bold;
-  font-size: 15px;
+  color: #9be8b1;
+  background-color: #1f3d2a;
 }
 
 .labelIpNeutral {
-  margin-top: 5px;
-  color: rgb(255, 255, 255);
-  background-color: rgba(95,93,93,0.93);
-  border-radius: 16px;
-  font-weight: bold;
-  font-size: 15px;
+  color: #fff;
+  background-color: #4a4f54;
 }
 
 .btn_svg_icon {
   padding: 0px;
 }
 
-@media screen and (max-width: 410px) {
-  .container-info-strip-leds, .panel-info-strip-leds {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    box-sizing: border-box; /* Assicura che il padding non aumenti la larghezza totale */
-  }
-
-  .container-info-strip-leds > *, .panel-info-strip-leds > * {
-    flex: 1 0 calc(50% - 16px); /* Riduci la larghezza massima per lasciare spazio per il margin */
-    max-width: calc(50% - 16px);
-    margin: 4px;
-    box-sizing: border-box; /* Assicura che il padding e il bordo non aumentino la larghezza totale */
-  }
+/* Titoli dei riquadri: se vanno a capo spingono giù il contenuto invece di coprirlo
+   (l'altezza massima è scritta nell'HTML) */
+.containerAction .containerLabel {
+  align-items: center;
+  max-height: none !important;
+  margin-bottom: 6px;
+  padding: 0;
 }
 
+.containerAction .containerLabel > .form-label-title {
+  min-width: 0;
+  min-height: 0;
+  margin-bottom: 0;
+}
+
+.containerAction .containerLabel > svg {
+  flex: none;
+  margin-left: 6px;
+}
+
+/* Da 1 a 5 colori: si stringono invece di uscire dal bordo */
+.containerAction .containerColor > .colorInput {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 50px;
+  margin: 0 2px !important;
+  padding: 4px;
+}
+
+.containerAction .containerColor {
+  justify-content: center;
+}
+
+@media screen and (max-width: 410px) {
+  .panel-info-strip-leds {
+    display: flex;
+    justify-content: center;
+    box-sizing: border-box;
+  }
+
+  /* meno margini a vuoto: lo spazio serve al contenuto */
+  .clean-block > .bg-primary {
+    padding: 24px 10px !important;
+  }
+
+  .containerAction {
+    margin: 0;
+    padding: 12px;
+  }
+}
