@@ -20,7 +20,7 @@
             v-if="showSettingsButton"
             class="btn btn-primary settingsBtn ms-md-auto mt-2 mt-md-0"
             role="button"
-            @click="$emit('open-settings')"
+            @click="onOpen"
           >Impostazioni</a>
         </div>
       </div>
@@ -29,8 +29,17 @@
 </template>
 
 <script setup>
+import { Collapse } from 'bootstrap'
+
 defineProps({
   showSettingsButton: { type: Boolean, default: true },
 })
-defineEmits(['open-settings'])
+const emit = defineEmits(['open-settings'])
+
+// su schermi stretti il menu a tendina si richiude
+function onOpen() {
+  const menu = document.querySelector('#navcol-3.show')
+  if (menu) Collapse.getOrCreateInstance(menu).hide()
+  emit('open-settings')
+}
 </script>

@@ -53,6 +53,20 @@ export default class LocalStorageService {
     return value ? JSON.parse(value) : null;
   }
 
+  // Preset salvati dall'utente sul telefono (PresetMemory). Illeggibile: come vuota.
+  getPresetMemory(): unknown[] {
+    try {
+      const value = JSON.parse(localStorage.getItem('presetMemory') ?? '[]');
+      return Array.isArray(value) ? value : [];
+    } catch {
+      return [];
+    }
+  }
+
+  setPresetMemory(list: unknown[]) {
+    localStorage.setItem('presetMemory', JSON.stringify(list));
+  }
+
   checkExistenceEffectList() {
     return localStorage.getItem('ledEffectList') !== null;
   }

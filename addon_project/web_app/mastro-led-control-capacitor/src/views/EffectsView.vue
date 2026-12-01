@@ -25,9 +25,17 @@
           </div>
 
           <section>
-            <h2><svg viewBox="0 0 24 24"><path d="M12 3v8M6.3 6.5a8 8 0 1 0 11.4 0" /></svg>Effetto iniziale</h2>
-            <p class="lead">Parte all'accensione del dispositivo</p>
             <div class="cardBox initial" :class="{ playing: playing === 'initial' }">
+              <div class="hero">
+                <span class="heroOrb" :class="{ off: initial.effect === NO_EFFECT }" :style="{ background: initial.effect === NO_EFFECT ? '#2b3644' : gradientOf(initial.colors) }">
+                  <svg viewBox="0 0 24 24"><path d="M12 3v8M6.3 6.5a8 8 0 1 0 11.4 0" /></svg>
+                </span>
+                <div class="heroTexts">
+                  <h2>Effetto iniziale</h2>
+                  <strong>{{ effectLabel(initial.effect) }}</strong>
+                  <span class="startBadge">{{ startText }}</span>
+                </div>
+              </div>
               <EffectEditor :config="initial" :effects="effects" :strips="strips" allow-none :playing="playing === 'initial'" :busy="sending"
                 @preview="(start) => preview(initial, 'initial', start)" />
             </div>
@@ -39,6 +47,19 @@
               <span class="count">{{ presets.length }}</span>
             </h2>
             <p class="lead">Partono dal joystick, dal telecomando o da un comando</p>
+
+            <div class="memory">
+              <button type="button" class="ghost" @click="panel = { mode: 'load' }">
+                <svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg>Carica da memoria
+              </button>
+              <button type="button" class="ghost" :disabled="!presets.length" @click="saveAll">
+                <svg viewBox="0 0 24 24"><path d="M12 15V4M7 9l5-5 5 5M5 20h14" /></svg>Salva in memoria
+              </button>
+            </div>
+            <div v-if="loaded" class="undo loadedInfo">
+              <span>{{ loaded.text }}</span>
+              <button type="button" @click="undoLoad">Annulla</button>
+            </div>
 
             <div v-if="!presets.length" class="empty">Nessun preset su questo dispositivo</div>
 
@@ -70,6 +91,9 @@
                 <div class="foot">
                   <button type="button" class="ghost" @click="duplicate(i)">
                     <svg viewBox="0 0 24 24"><path d="M9 9h11v11H9zM5 15H4V4h11v1" /></svg>Duplica
+                  </button>
+                  <button type="button" class="ghost memorize" @click="saveOne(p)">
+                    <svg viewBox="0 0 24 24"><path d="M12 15V4M7 9l5-5 5 5M5 20h14" /></svg>Memoria
                   </button>
                   <button type="button" class="ghost danger" @click="remove(i)">
                     <svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></svg>Elimina
@@ -105,6 +129,9 @@
             </div>
           </template>
         </footer>
+
+        <PresetMemoryPanel v-if="panel" :saving="panel.mode === 'save' ? panel.data : null" :count="presets.length"
+          @close="panel = null" @saved="onMemorized" @load="onLoad" />
       </div>
     </div>
   </div>
@@ -116,7 +143,9 @@ import { App } from '@capacitor/app'
 import { Capacitor } from '@capacitor/core'
 import { Modal } from 'bootstrap'
 import EffectEditor from './EffectEditor.vue'
+import PresetMemoryPanel from './PresetMemoryPanel.vue'
 import TriggerPicker from './TriggerPicker.vue'
+import { cleanConfig, cleanPreset } from '../models/PresetMemory'
 import { BUTTON_SUFFIX, effectLabel, fitColors, gradientOf, isKnownTrigger, NO_EFFECT, parsePresets, stripsOf, toHex, validateEffect } from '../models/PresetModel'
 
 // Schermata a parte: preset ed effetto iniziale di un MastroDevice, con un solo salvataggio.
@@ -146,8 +175,11 @@ const sending = ref(false)
 const message = ref(null)
 const leaving = ref(false)
 const removed = ref(null)
+const panel = ref(null) // memoria: { mode: 'load' } oppure { mode: 'save', data }
+const loaded = ref(null) // ultimo caricamento: { text, before }, per annullarlo
 
 const infoOf = (config) => effects.value.find((e) => e.name === config.effect)
+const startText = computed(() => (initial.effect === NO_EFFECT ? 'LED spenti all’accensione' : 'Parte all’accensione'))
 const accentOf = (config) => (config.effect !== NO_EFFECT && config.colors.length ? toHex(config.colors[0]) : '#56657a')
 const unknownOf = (p) => p.triggers.filter((t) => !isKnownTrigger(t))
 const triggerLabel = (t) => {
@@ -212,6 +244,69 @@ function undo() {
   preset.triggers = preset.triggers.filter((t) => !presets.some((p) => p.triggers.includes(t)))
   presets.splice(Math.min(index, presets.length), 0, preset)
   removed.value = null
+}
+
+// Memoria del telefono. Caricare cambia solo la schermata: sul dispositivo si scrive con Salva.
+const saveAll = () => { panel.value = { mode: 'save', data: { name: deviceName.value, presets: presets.map(cleanPreset), initial: cleanConfig(initial) } } }
+const saveOne = (p) => { panel.value = { mode: 'save', data: { name: effectLabel(p.effect), presets: [cleanPreset(p)] } } }
+
+function onMemorized(name) {
+  panel.value = null
+  message.value = { ok: true, text: `"${name}" salvato nella memoria del telefono` }
+  const shown = message.value
+  setTimeout(() => { if (message.value === shown) message.value = null }, 3500)
+}
+
+const initialCopy = () => ({ ...cleanConfig(initial), originalDelta: initial.originalDelta })
+
+// Un trigger già usato nella schermata resta al suo preset.
+function onLoad({ entry, replace, initial: newInitial }) {
+  panel.value = null
+  const before = { presets: [...presets], triggers: presets.map((p) => [...p.triggers]), initial: initialCopy() }
+  const used = new Set(replace ? [] : presets.flatMap((p) => p.triggers))
+  let skipped = 0
+  const added = entry.presets.map((source) => {
+    const preset = wrap(cleanPreset(source))
+    preset.triggers = preset.triggers.filter((t) => !used.has(t) && used.add(t))
+    skipped += source.triggers.length - preset.triggers.length
+    fitColors(preset.colors, infoOf(preset))
+    return preset
+  })
+  presets.splice(replace ? 0 : presets.length, replace ? presets.length : 0, ...added)
+  if (newInitial) {
+    Object.assign(initial, cleanConfig(newInitial), { originalDelta: newInitial.deltaT })
+    fitColors(initial.colors, infoOf(initial))
+  }
+  const missing = added.filter((p) => !infoOf(p)).length
+  opened.value = null
+  removed.value = null
+  playing.value = null
+  loaded.value = {
+    before,
+    text: [
+      `"${entry.name}": ${added.length} preset caricati${newInitial ? ' con l\'effetto iniziale' : ''}.`,
+      skipped && `Trigger già occupati, non assegnati: ${skipped}.`,
+      missing && `Effetti non disponibili qui: ${missing}.`,
+      'Premi Salva per scriverli sul dispositivo.',
+    ].filter(Boolean).join(' '),
+  }
+  if (added.length && !replace) reveal(added[0].key)
+}
+
+function undoLoad() {
+  const { before } = loaded.value
+  before.presets.forEach((p, i) => { p.triggers = before.triggers[i] })
+  presets.splice(0, presets.length, ...before.presets)
+  Object.assign(initial, before.initial)
+  opened.value = null
+  removed.value = null
+  loaded.value = null
+}
+
+// Tasto Indietro: prima chiude il pannello della memoria.
+function onBack() {
+  if (panel.value) panel.value = null
+  else askClose()
 }
 
 async function preview(config, key, start) {
@@ -283,10 +378,12 @@ async function show(esp32Model, data, error = '') {
     opened.value = null
     playing.value = null
     removed.value = null
+    loaded.value = null
   }
+  panel.value = null
   leaving.value = false
   modalInstance?.show()
-  if (Capacitor.isNativePlatform()) backListener ??= App.addListener('backButton', askClose)
+  if (Capacitor.isNativePlatform()) backListener ??= App.addListener('backButton', onBack)
   await nextTick()
   message.value = error ? { ok: false, text: error } : null
 }
@@ -311,6 +408,7 @@ defineExpose({ show, hide })
 
 <style scoped>
 .page {
+  position: relative;
   background: #121a24;
   color: #f2f6fb;
 }
@@ -445,7 +543,59 @@ h2 svg {
   border-color: #ff6b6b;
 }
 .initial {
-  padding: 16px;
+  padding: 18px 16px 16px;
+}
+.hero {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 18px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid #263241;
+}
+.heroOrb {
+  flex: none;
+  display: flex;
+  width: 66px;
+  height: 66px;
+  padding: 17px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+}
+.heroOrb svg {
+  color: #fff;
+  stroke-width: 2.4;
+  filter: drop-shadow(0 0 2px #000) drop-shadow(0 0 3px #000a);
+}
+.heroOrb.off {
+  border-color: #56657a;
+}
+.heroTexts {
+  flex: 1;
+  min-width: 0;
+  text-align: left !important;
+}
+.heroTexts h2 {
+  color: #8fc3ff;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.heroTexts strong {
+  display: block;
+  margin: 2px 0 7px;
+  font-size: 21px;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.startBadge {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #2f8cff33;
+  color: #9ccbff;
+  font-size: 12px;
+  font-weight: 700;
 }
 .summary {
   display: flex;
@@ -560,6 +710,35 @@ h2 svg {
 .ghost.danger {
   border-color: #6b3240;
   color: #ff8f8f;
+}
+.memory {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.memory .ghost,
+.foot .ghost {
+  justify-content: center;
+  padding: 0 8px;
+  font-size: 13px;
+}
+.foot .ghost {
+  flex: 1;
+  gap: 6px;
+}
+.ghost:disabled {
+  opacity: 0.4;
+}
+.loadedInfo {
+  gap: 8px;
+  background: #2f8cff22;
+  color: #cfe4ff;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.loadedInfo span {
+  text-align: left;
 }
 .empty {
   margin-bottom: 10px;

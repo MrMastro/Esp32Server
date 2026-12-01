@@ -54,6 +54,7 @@
       <EspDevicesView ref="devicesViewRef" :known-devices="knownDevices" :password-of="passwordOf" @save="saveDevices" />
       <EffectsView ref="effectsViewRef" :send-preview="preview" @save="saveEffects" />
       <LoginView ref="loginViewRef" @login="onLogin" />
+      <GeneralMenuView ref="menuViewRef" :connections="connections" />
       <WaitView ref="waitViewRef" />
       <AlertMessageView ref="alertViewRef" />
   
@@ -70,7 +71,6 @@ import { useEsp32Connections } from '../controllers/Esp32ConnectionController'
 import { useLedCommands } from '../controllers/LedController'
 import { useDeviceSettings } from '../controllers/SettingsController'
 import { isRemote } from '../models/Esp32Model'
-import FrontEndMessage from '../constants/FrontEndMessageItalian'
 
 import HeaderView from '../views/HeaderView.vue'
 import Esp32ConnectionView from '../views/Esp32ConnectionView.vue'
@@ -81,6 +81,7 @@ import WifiNetworksView from '../views/WifiNetworksView.vue'
 import EffectsView from '../views/EffectsView.vue'
 import EspDevicesView from '../views/EspDevicesView.vue'
 import LoginView from '../views/LoginView.vue'
+import GeneralMenuView from '../views/GeneralMenuView.vue'
 import WaitView from '../views/WaitView.vue'
 import AlertMessageView from '../views/AlertMessageView.vue'
 import FooterView from '../views/FooterView.vue'
@@ -97,6 +98,7 @@ const effectsViewRef = ref(null);
 const settingsViewOf = (device) => (isRemote(device) ? remoteSettingsViewRef : settingsViewRef).value;
 const loginViewRef = ref(null);
 const waitViewRef = ref(null);
+const menuViewRef = ref(null);
 const alertViewRef = ref(null);
 
 const esp32 = useEsp32Connections({
@@ -148,12 +150,8 @@ const onManageWifi = async (device) => {
   wifiViewRef.value?.show(device, wifiNetworks, { communicationMode, dirty: view.isDirty() });
 };
 const onSaveSettings = (device, settings) => save(device, settings);
-// Dal menu: se è selezionato un solo dispositivo si apre il suo accesso.
-const onOpenSettings = () => {
-  const active = esp32.getActive();
-  if (active.length === 1) onOpenLogin(active[0]);
-  else alertViewRef.value?.alert(FrontEndMessage.titleError, FrontEndMessage.selectOneDevice);
-};
+// Impostazioni generali dell'app: quelle di un dispositivo si aprono dalla sua riga.
+const onOpenSettings = () => menuViewRef.value?.show();
 
 const onUpdateEffects = () => updateEffects();
 const onSendEffect = (model) => startEffect(model);
