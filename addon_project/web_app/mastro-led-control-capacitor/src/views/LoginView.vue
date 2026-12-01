@@ -35,7 +35,7 @@
 
             <div class="mb-3">
               <label class="form-label" for="passwordLogin">Password</label>
-              <input id="passwordLogin" v-model="password" class="form-control passwordInput" type="password" required minlength="1" />
+              <PasswordInput id="passwordLogin" v-model="password" class="form-control passwordInput" required minlength="1" />
               <label class="labelWrong" :class="{ hidden: !showPasswordError }" id="passwordLoginLabel">
                 Inserire una password valida per accedere alle impostazioni
               </label>
@@ -55,6 +55,7 @@
 </template>
 
 <script setup>
+import PasswordInput from './PasswordInput.vue'
 import { ref, reactive, onMounted, onBeforeUnmount } from 'vue'
 import { Modal } from 'bootstrap'
 

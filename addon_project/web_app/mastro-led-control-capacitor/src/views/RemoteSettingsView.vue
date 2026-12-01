@@ -26,6 +26,7 @@
                       class="border rounded-pill form-select-sm" style="font-size: 11px; text-align: center;">
                       <option v-for="o in f.options" :key="o.value" :value="o.value">{{ o.label }}</option>
                     </select>
+                    <PasswordInput v-else-if="f.type === 'password'" :id="id(f)" v-model="form[f.section][f.key]" :maxlength="f.maxLength" />
                     <input v-else :id="id(f)" v-model="form[f.section][f.key]" :type="f.type" :maxlength="f.maxLength" />
                   </div>
                 </div>
@@ -51,6 +52,7 @@
 </template>
 
 <script setup>
+import PasswordInput from './PasswordInput.vue'
 import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
 import { Modal } from 'bootstrap'
 import { REMOTE_CARDS, validateRemoteSettings } from '../models/RemoteSettingModel'

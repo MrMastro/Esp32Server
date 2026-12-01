@@ -32,7 +32,7 @@
                   </div>
                   <div class="text-center d-xl-flex flex-column justify-content-xl-center align-items-xl-center containerOfComponent">
                     <div class="text-center d-xl-flex justify-content-xl-center align-items-xl-center">
-                      <input v-model="form.devicePassword" type="password" style="width: 175px;" />
+                      <PasswordInput v-model="form.devicePassword" />
                     </div>
                   </div>
                 </div>
@@ -102,7 +102,7 @@
                   </div>
                   <div class="text-center d-xl-flex flex-column justify-content-xl-center align-items-xl-center containerOfComponent">
                     <div class="text-center d-xl-flex justify-content-xl-center align-items-xl-center">
-                      <input v-model="form.passwordAP" type="password" style="width: 175px;" />
+                      <PasswordInput v-model="form.passwordAP" />
                     </div>
                   </div>
                 </div>
@@ -126,7 +126,7 @@
                   </div>
                   <div class="text-center d-xl-flex flex-column justify-content-xl-center align-items-xl-center containerOfComponent">
                     <div class="text-center d-xl-flex justify-content-xl-center align-items-xl-center">
-                      <input v-model="form.passwordWIFI" type="password" style="width: 175px;" />
+                      <PasswordInput v-model="form.passwordWIFI" />
                     </div>
                   </div>
                 </div>
@@ -333,6 +333,7 @@
 </template>
 
 <script setup>
+import PasswordInput from './PasswordInput.vue'
 import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
 import { Modal } from 'bootstrap'
 import GroupColorView from './GroupColorView.vue'
