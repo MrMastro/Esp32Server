@@ -65,6 +65,8 @@ const esp32Proxy = (): Plugin => ({
 
 export default defineConfig({
   base: './',
+  // Il minificatore arrotonda i passi delle animazioni (50.000001% -> 50%) e rompe l'omino che cammina.
+  build: { cssMinify: false },
   plugins: [vue(), esp32Proxy()],
   // Solo questo PC: il telefono ci arriva via USB con "adb reverse".
   server: { host: '127.0.0.1', port: 5173, strictPort: true },
