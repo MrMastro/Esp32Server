@@ -5,8 +5,8 @@
 #include <ArduinoJson.h>
 #include "SettingsModel.h"
 
-// Impostazioni modificabili dall'app (GET getSettings / POST saveSettings): i tre file di /config
-//   { "main_settings": {...}, "joystick": {...}, "wireless": {...} }
+// Impostazioni modificabili dall'app (GET getSettings / POST saveSettings): i file di /config
+//   { "main_settings": {...}, "joystick": {...}, "wireless": {...}, "espDevices": [...] }
 // Da chiamare DENTRO il lock (la SD condivide il bus con lo schermo).
 
 // Legge i valori in uso dai tre file (quelli mancanti nel file prendono il default).

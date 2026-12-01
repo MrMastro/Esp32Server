@@ -4,11 +4,9 @@
       <div class="modal-content">
         <div class="modal-header d-flex flex-column justify-content-xl-center align-items-xl-center" style="text-align: center; display: flex; position: relative;">
           <button class="btn-close" type="button" aria-label="Chiudi" data-bs-dismiss="modal"></button>
-          <h1 class="modal-title d-flex d-xl-flex justify-content-xl-center align-items-xl-center">{{ managingWifi ? 'Reti WIFI' : 'Impostazioni' }}</h1>
+          <h1 class="modal-title d-flex d-xl-flex justify-content-xl-center align-items-xl-center">Impostazioni</h1>
         </div>
 
-        <WifiNetworksView v-if="managingWifi" :networks="form.wifiNetworks" @done="closeWifi" />
-        <template v-else>
         <div class="modal-body d-xl-flex flex-column align-self-stretch justify-content-xl-center align-items-xl-center">
 
           <div class="card" style="margin-bottom: 10px; margin-top: 10px; min-width: initial; max-width: initial;">
@@ -113,7 +111,7 @@
               <div class="d-flex flex-column" style="margin-top: 10px; margin-bottom: 10px;">
                 <h4>Impostazioni Connessione WIFI</h4>
                 <div v-if="form.wifiNetworks" class="wifiBox">
-                  <button class="btn btn-outline-light btn-sm wifiButton" type="button" @click="openWifi">
+                  <button class="btn btn-outline-light btn-sm wifiButton" type="button" @click="$emit('manage-wifi', esp32Selected)">
                     Gestisci Reti WIFI ({{ form.wifiNetworks.length }})
                   </button>
                 </div>
@@ -338,7 +336,6 @@
           <button class="btn btn-light" type="button" data-bs-dismiss="modal">Annulla</button>
           <button class="btn btn-primary" type="button" @click="onSave">Salva</button>
         </div>
-        </template>
       </div>
     </div>
   </div>
@@ -346,18 +343,17 @@
 
 <script setup>
 import PasswordInput from './PasswordInput.vue'
-import { computed, nextTick, ref, onMounted, onBeforeUnmount } from 'vue'
+import { computed, ref, shallowRef, onMounted, onBeforeUnmount } from 'vue'
 import { Modal } from 'bootstrap'
 import GroupColorView from './GroupColorView.vue'
-import WifiNetworksView from './WifiNetworksView.vue'
 import { validateSettings } from '../models/SettingModel'
 import { wifiNetworksWarning } from '../models/WifiNetworkModel'
 
-const emit = defineEmits(['save'])
+const emit = defineEmits(['save', 'manage-wifi'])
 
 const modalRef = ref(null)
 let modalInstance = null
-let esp32Selected = null
+const esp32Selected = shallowRef(null)
 
 const KNOWN_MODES = ['AP_MODE', 'WIFI_MODE', 'BLUETOOTH_MODE']
 
@@ -416,20 +412,6 @@ const remoteWarnings = computed(() => {
   return warnings
 })
 
-// Reti WiFi: pannello al posto del modulo, nella stessa finestra.
-const managingWifi = ref(false)
-let formScroll = 0
-function openWifi() {
-  formScroll = modalRef.value.scrollTop
-  managingWifi.value = true
-  modalRef.value.scrollTop = 0
-}
-async function closeWifi() {
-  managingWifi.value = false
-  await nextTick()
-  modalRef.value.scrollTop = formScroll
-}
-
 const wifiWarning = computed(() =>
   form.value.wifiNetworks ? wifiNetworksWarning(form.value.communicationMode, form.value.wifiNetworks, original.value.wifiNetworks) : null)
 
@@ -457,7 +439,7 @@ function onSave() {
     if (ignoresEnableJoystick(settings)) joystick.remoteControlWireless = wirelessJoystick.value
   }
   errorMessage.value = validateSettings(settings) ?? ''
-  if (!errorMessage.value) emit('save', esp32Selected, settings)
+  if (!errorMessage.value) emit('save', esp32Selected.value, settings)
 }
 
 function show(esp32Model, settings, error = '') {
@@ -466,8 +448,7 @@ function show(esp32Model, settings, error = '') {
   if (ignoresEnableJoystick(settings) && settings.joystickSettings?.remoteControlWireless) settings.joystickSettings.enableJoystick = true
   // dopo un rifiuto del firmware si riapre con le modifiche: gli originali restano quelli letti
   if (!error) original.value = JSON.parse(JSON.stringify(settings))
-  esp32Selected = esp32Model
-  managingWifi.value = false
+  esp32Selected.value = esp32Model
   form.value = JSON.parse(JSON.stringify(settings))
   errorMessage.value = error
   modalInstance?.show()
@@ -479,7 +460,12 @@ function hide() {
   return new Promise((resolve) => setTimeout(resolve, 350))
 }
 
-defineExpose({ show, hide })
+// La finestra delle reti WiFi sostituisce questa: con Annulla si ritrovano le modifiche in corso.
+const isDirty = () => JSON.stringify(form.value) !== JSON.stringify(original.value)
+const reopen = () => modalInstance?.show()
+const getSettings = () => original.value
+
+defineExpose({ show, hide, reopen, isDirty, getSettings })
 </script>
 
 <style scoped src="./settingsModal.css"></style>

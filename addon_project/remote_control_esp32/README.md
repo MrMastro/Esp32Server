@@ -66,11 +66,12 @@ Stessi percorsi, autenticazione e formato delle risposte del MastroDevice:
 | `GET /api/v1/getSettings` | header `Authorization: Basic base64(deviceName:devicePassword)` | `{ status, data }` |
 | `POST /api/v1/saveSettings` | stesso header, corpo uguale a `data` | `{ status }`, poi riavvio dopo 3 s |
 
-`data` contiene i tre file di configurazione: `{ "main_settings": {...}, "joystick": {...}, "wireless": {...} }`.
+`data` contiene i file di configurazione: `{ "main_settings": {...}, "joystick": {...}, "wireless": {...}, "espDevices": [...] }`.
 Nel salvataggio i campi (o i file) assenti restano invariati, una chiave sconosciuta viene rifiutata, e nulla viene scritto
 se anche un solo valore non è valido. Si scrivono solo i file cambiati; la versione precedente resta in `<file>.bak`.
 Cambiare `deviceName` o `devicePassword` cambia anche le credenziali dell'OTA.
-`espDevices.json` non è modificabile da qui.
+`espDevices`, se presente, sostituisce l'intera lista (per i dispositivi con lo stesso MAC restano gli eventuali campi extra);
+in lettura manca se il file è illeggibile.
 
 Codici: `400` valore non valido · `401` credenziali errate · `409` riavvio già in corso · `500` errore microSD ·
 `503` microSD assente.

@@ -4,6 +4,7 @@
 #include <mbedtls/base64.h>
 #include <vector>
 #include "SettingsValidator.h"
+#include "devices/EspDevices.h"
 #include "joystick/JoystickConfig.h"
 #include "storage/SdStorage.h"
 #include "system/Log.h"
@@ -13,12 +14,14 @@ struct Section
 {
   const char *name;
   const char *path;
+  bool list; // il file contiene una lista e si sostituisce per intero
 };
 
 static const Section SECTIONS[] = {
-    {"main_settings", SD_MAIN_SETTINGS},
-    {"joystick", SD_JOYSTICK_CONFIG},
-    {"wireless", SD_WIRELESS_CONFIG},
+    {"main_settings", SD_MAIN_SETTINGS, false},
+    {"joystick", SD_JOYSTICK_CONFIG, false},
+    {"wireless", SD_WIRELESS_CONFIG, false},
+    {"espDevices", SD_ESP_DEVICES, true},
 };
 static const int SECTION_COUNT = sizeof(SECTIONS) / sizeof(SECTIONS[0]);
 
@@ -26,10 +29,13 @@ static const int SECTION_COUNT = sizeof(SECTIONS) / sizeof(SECTIONS[0]);
 // Lettura
 // ---------------------------------------------------------------------------
 
-// File grezzo. true anche se non esiste ('doc' resta un oggetto vuoto)
-static bool readFile(const char *path, JsonDocument &doc)
+// File grezzo. true anche se non esiste ('doc' resta un oggetto, o una lista, vuoto)
+static bool readFile(const char *path, JsonDocument &doc, bool list = false)
 {
-  doc.to<JsonObject>();
+  if (list)
+    doc.to<JsonArray>();
+  else
+    doc.to<JsonObject>();
   if (!SD.exists(path))
     return true;
   File file = SD.open(path, FILE_READ);
@@ -37,13 +43,43 @@ static bool readFile(const char *path, JsonDocument &doc)
     return false;
   DeserializationError error = deserializeJson(doc, file);
   file.close();
-  return !error && doc.is<JsonObject>();
+  return !error && (list ? doc.is<JsonArray>() : doc.is<JsonObject>());
+}
+
+static bool isHex(const String &text, const char *pattern) // 'x' = cifra esadecimale
+{
+  if (text.length() != strlen(pattern))
+    return false;
+  for (size_t i = 0; i < text.length(); i++)
+  {
+    if (pattern[i] == 'x' ? !isHexadecimalDigit(text[i]) : text[i] != pattern[i])
+      return false;
+  }
+  return true;
+}
+
+// Anche "RRGGBB" senza # (accettato dal telecomando); se non valido bianco, come a schermo
+static String normalizeColor(String color)
+{
+  color.trim();
+  if (!color.startsWith("#"))
+    color = "#" + color;
+  return isHex(color, "#xxxxxx") ? color : String("#FFFFFF");
+}
+
+static String normalizeMac(String mac)
+{
+  mac.trim();
+  mac.toUpperCase();
+  return mac;
 }
 
 bool remoteSettingsRead(const SettingsModel &current, JsonDocument &out, String &error)
 {
   for (const Section &section : SECTIONS)
   {
+    if (section.list)
+      continue;
     JsonDocument raw;
     if (!readFile(section.path, raw))
     {
@@ -87,6 +123,23 @@ bool remoteSettingsRead(const SettingsModel &current, JsonDocument &out, String 
   wireless["fastRetryS"] = w.fastRetryS;
   wireless["longPressS"] = w.longPressS;
   wireless["remoteModemSleep"] = w.remoteModemSleep;
+
+  // se il file e' illeggibile manca solo questa parte: le altre impostazioni restano modificabili
+  JsonDocument devices;
+  if (readFile(SD_ESP_DEVICES, devices, true))
+  {
+    JsonArray list = out["espDevices"].to<JsonArray>();
+    for (JsonObjectConst item : devices.as<JsonArrayConst>())
+    {
+      JsonObject device = list.add<JsonObject>();
+      device["deviceName"] = item["deviceName"] | "";
+      device["ip"] = item["ip"] | "";
+      device["macAdress"] = normalizeMac(item["macAdress"] | "");
+      device["color"] = normalizeColor(item["color"] | "");
+      device["devicePassword"] = item["devicePassword"] | "";
+      device["enable"] = item["enable"] | true;
+    }
+  }
 
   if (out.overflowed())
   {
@@ -188,6 +241,42 @@ static String validateWireless(JsonObjectConst s)
   return checkBool(s, "remoteModemSleep");
 }
 
+static String validateDevices(JsonArrayConst list)
+{
+  if (list.size() > ESP_DEVICES_MAX)
+    return String("espDevices: al massimo ") + ESP_DEVICES_MAX + " dispositivi";
+  std::vector<String> macs;
+  for (JsonVariantConst item : list)
+  {
+    for (const char *key : {"deviceName", "ip", "macAdress", "color", "devicePassword"})
+    {
+      if (!item[key].is<const char *>())
+        return String("espDevices: ") + key + " mancante o non valido";
+    }
+    String name = item["deviceName"].as<String>(), mac = normalizeMac(item["macAdress"].as<String>());
+    IPAddress ip;
+    if (name.length() < 1 || name.length() > 32)
+      return "espDevices: deviceName deve avere da 1 a 32 caratteri";
+    if (!ip.fromString(item["ip"].as<String>()) || ip.type() != IPv4 || (uint32_t)ip == 0)
+      return "espDevices: ip non valido per " + name;
+    if (!isHex(mac, "xx:xx:xx:xx:xx:xx"))
+      return "espDevices: macAdress non valido per " + name;
+    if (!isHex(item["color"].as<String>(), "#xxxxxx"))
+      return "espDevices: color non valido per " + name + " (#RRGGBB)";
+    if (item["devicePassword"].as<String>().length() > 64)
+      return "espDevices: devicePassword troppo lunga per " + name;
+    if (!item["enable"].is<bool>())
+      return "espDevices: enable deve essere true o false per " + name;
+    for (const String &other : macs)
+    {
+      if (other == mac)
+        return "espDevices: macAdress ripetuto " + mac;
+    }
+    macs.push_back(mac);
+  }
+  return "";
+}
+
 static String validateMain(JsonObjectConst s)
 {
   for (JsonPairConst kv : s)
@@ -219,6 +308,27 @@ static bool writeVerified(const String &path, JsonDocument &doc)
   return ok;
 }
 
+// La lista richiesta sostituisce quella del file; per i dispositivi gia' presenti (stesso MAC) restano i campi extra
+static void mergeDevices(JsonArrayConst file, JsonArrayConst requested, JsonArray merged)
+{
+  for (JsonObjectConst item : requested)
+  {
+    JsonObject device = merged.add<JsonObject>();
+    String mac = normalizeMac(item["macAdress"].as<String>());
+    for (JsonObjectConst old : file)
+    {
+      if (normalizeMac(old["macAdress"] | "") == mac)
+      {
+        device.set(old);
+        break;
+      }
+    }
+    for (const char *key : {"deviceName", "ip", "color", "devicePassword", "enable"})
+      device[key] = item[key];
+    device["macAdress"] = mac;
+  }
+}
+
 bool remoteSettingsSave(const SettingsModel &current, JsonDocument &request, int &code, String &error)
 {
   code = 400;
@@ -241,13 +351,37 @@ bool remoteSettingsSave(const SettingsModel &current, JsonDocument &request, int
   for (int i = 0; i < SECTION_COUNT; i++)
   {
     const Section &section = SECTIONS[i];
-    if (!readFile(section.path, files[i]))
+    if (section.list && request[section.name].isUnbound())
+      continue;
+    if (!readFile(section.path, files[i], section.list))
     {
       code = 500;
       error = String("impossibile leggere ") + section.path;
       return false;
     }
     JsonVariant requested = request[section.name];
+    if (section.list)
+    {
+      if (!requested.is<JsonArray>())
+      {
+        error = String(section.name) + " deve essere una lista";
+        return false;
+      }
+      error = validateDevices(requested.as<JsonArrayConst>());
+      if (error.length() > 0)
+        return false;
+      JsonDocument merged;
+      mergeDevices(files[i].as<JsonArrayConst>(), requested.as<JsonArrayConst>(), merged.to<JsonArray>());
+      changed[i] = merged.as<JsonVariantConst>() != files[i].as<JsonVariantConst>();
+      if (merged.overflowed())
+      {
+        code = 500;
+        error = "memoria insufficiente";
+        return false;
+      }
+      files[i] = merged;
+      continue;
+    }
     if (requested.isNull())
       continue;
     if (!requested.is<JsonObject>())

@@ -4,11 +4,9 @@
       <div class="modal-content">
         <div class="modal-header d-flex flex-column justify-content-xl-center align-items-xl-center" style="text-align: center; display: flex; position: relative;">
           <button class="btn-close" type="button" aria-label="Chiudi" data-bs-dismiss="modal"></button>
-          <h1 class="modal-title d-flex d-xl-flex justify-content-xl-center align-items-xl-center">{{ managingWifi ? 'Reti WIFI' : 'Impostazioni' }}</h1>
+          <h1 class="modal-title d-flex d-xl-flex justify-content-xl-center align-items-xl-center">Impostazioni</h1>
         </div>
 
-        <WifiNetworksView v-if="form && managingWifi" :networks="form.main_settings.wifiNetworks" @done="closeWifi" />
-        <template v-else>
         <div v-if="form" class="modal-body d-xl-flex flex-column align-self-stretch justify-content-xl-center align-items-xl-center">
           <div v-for="card in REMOTE_CARDS" :key="card.title" class="card" style="margin: 10px 0; min-width: initial; max-width: initial;">
             <h2>{{ card.title }}</h2>
@@ -16,7 +14,7 @@
               <div v-for="group in card.groups" :key="group.title" class="d-flex flex-column" style="margin: 10px 0;">
                 <h4>{{ group.title }}</h4>
                 <div v-if="group.wifiNetworks && form.main_settings.wifiNetworks" class="wifiBox">
-                  <button class="btn btn-outline-light btn-sm wifiButton" type="button" @click="openWifi">
+                  <button class="btn btn-outline-light btn-sm wifiButton" type="button" @click="$emit('manage-wifi', esp32Selected)">
                     Gestisci Reti WIFI ({{ form.main_settings.wifiNetworks.length }})
                   </button>
                 </div>
@@ -53,7 +51,6 @@
           <button class="btn btn-light" type="button" data-bs-dismiss="modal">Annulla</button>
           <button class="btn btn-primary" type="button" @click="onSave">Salva</button>
         </div>
-        </template>
       </div>
     </div>
   </div>
@@ -61,17 +58,16 @@
 
 <script setup>
 import PasswordInput from './PasswordInput.vue'
-import { computed, nextTick, ref, onMounted, onBeforeUnmount } from 'vue'
+import { computed, ref, shallowRef, onMounted, onBeforeUnmount } from 'vue'
 import { Modal } from 'bootstrap'
-import WifiNetworksView from './WifiNetworksView.vue'
 import { wifiNetworksWarning } from '../models/WifiNetworkModel'
 import { REMOTE_CARDS, validateRemoteSettings } from '../models/RemoteSettingModel'
 
-const emit = defineEmits(['save'])
+const emit = defineEmits(['save', 'manage-wifi'])
 
 const modalRef = ref(null)
 let modalInstance = null
-let esp32Selected = null
+const esp32Selected = shallowRef(null)
 
 const form = ref(null)
 const original = ref(null) // valori letti dal telecomando
@@ -79,20 +75,6 @@ const errorMessage = ref('')
 
 const copy = (value) => JSON.parse(JSON.stringify(value))
 const id = (f) => `remote-${f.section}-${f.key}`
-
-// Reti WiFi: pannello al posto del modulo, nella stessa finestra.
-const managingWifi = ref(false)
-let formScroll = 0
-function openWifi() {
-  formScroll = modalRef.value.scrollTop
-  managingWifi.value = true
-  modalRef.value.scrollTop = 0
-}
-async function closeWifi() {
-  managingWifi.value = false
-  await nextTick()
-  modalRef.value.scrollTop = formScroll
-}
 
 // I campi con la singola rete servono solo ai firmware senza la lista.
 const fieldsOf = (group) => (group.wifiNetworks && form.value.main_settings.wifiNetworks ? [] : group.fields)
@@ -137,15 +119,18 @@ function onSave() {
     if (f.type === 'number' && isDisabled(f)) settings[f.section][f.key] = original.value[f.section][f.key]
   }
   errorMessage.value = validateRemoteSettings(settings) ?? ''
-  if (!errorMessage.value) emit('save', esp32Selected, settings)
+  // si salvano dalle loro finestre
+  delete settings.espDevices
+  delete settings.main_settings.wifiNetworks
+  if (!errorMessage.value) emit('save', esp32Selected.value, settings)
 }
 
 function show(esp32Model, settings, error = '') {
   // dopo un rifiuto del firmware si riapre con le modifiche: gli originali restano quelli letti
   if (!error) original.value = copy(settings)
-  esp32Selected = esp32Model
-  managingWifi.value = false
+  esp32Selected.value = esp32Model
   form.value = copy(settings)
+  form.value.main_settings.wifiNetworks ??= copy(original.value.main_settings.wifiNetworks ?? null) ?? undefined
   errorMessage.value = error
   modalInstance?.show()
 }
@@ -156,7 +141,12 @@ function hide() {
   return new Promise((resolve) => setTimeout(resolve, 350))
 }
 
-defineExpose({ show, hide })
+// La finestra delle reti WiFi sostituisce questa: con Annulla si ritrovano le modifiche in corso.
+const isDirty = () => JSON.stringify(form.value) !== JSON.stringify(original.value)
+const reopen = () => modalInstance?.show()
+const getSettings = () => original.value.main_settings
+
+defineExpose({ show, hide, reopen, isDirty, getSettings })
 </script>
 
 <style scoped src="./settingsModal.css"></style>

@@ -13,8 +13,8 @@ export const devicePasswordOf = (settings: DeviceSettings) =>
   isRemoteSettings(settings) ? settings.main_settings.devicePassword : settings.devicePassword
 
 // Al riavvio il dispositivo prova le reti una alla volta (fino a 10 s ciascuna).
-export const rebootTimeoutMs = (settings: DeviceSettings) => {
-  const networks = (isRemoteSettings(settings) ? settings.main_settings : settings).wifiNetworks?.length ?? 1
+export const rebootTimeoutMs = (settings?: DeviceSettings) => {
+  const networks = (settings && (isRemoteSettings(settings) ? settings.main_settings : settings).wifiNetworks?.length) ?? 1
   return 30000 + 10000 * Math.max(0, networks - 1)
 }
 
@@ -32,8 +32,9 @@ const SettingsService = {
     return settings
   },
 
-  // Il firmware azzera i campi assenti (joystick, OTA...): inviare sempre l'oggetto completo letto dal dispositivo.
-  saveSettings: (host: string, settings: DeviceSettings, credentials: Credentials) =>
+  // Il MastroDevice azzera i campi assenti (joystick, OTA...): inviare sempre l'oggetto completo letto dal dispositivo.
+  // Il MastroRemote invece accetta solo le parti da cambiare.
+  saveSettings: (host: string, settings: object, credentials: Credentials) =>
     HttpUtils.postAuthorized(host, ConstantApiList.saveSettigsApi, settings, credentials),
 }
 

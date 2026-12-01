@@ -1,3 +1,4 @@
+import type { EspDevice } from './EspDeviceModel'
 import { validateWifiNetworks, type WifiNetwork } from './WifiNetworkModel'
 
 // Impostazioni del MastroRemote: i tre file JSON della sua microSD (remote_control_esp32).
@@ -47,10 +48,14 @@ export default interface RemoteSettingModel {
   main_settings: RemoteMainSettings
   joystick: RemoteJoystickSettings
   wireless: RemoteWirelessSettings
+  // MastroDevices comandati; assente nei firmware più vecchi o se il file è illeggibile
+  espDevices?: EspDevice[]
 }
 
+type RemoteSection = 'main_settings' | 'joystick' | 'wireless'
+
 export interface RemoteField {
-  section: keyof RemoteSettingModel
+  section: RemoteSection
   key: string
   label: string
   type: 'text' | 'password' | 'checkbox' | 'number' | 'select'
@@ -68,7 +73,7 @@ export interface RemoteCard {
 }
 
 type Extra = Partial<RemoteField>
-const field = (section: keyof RemoteSettingModel) => (key: string, label: string, type: RemoteField['type'], extra: Extra = {}): RemoteField =>
+const field = (section: RemoteSection) => (key: string, label: string, type: RemoteField['type'], extra: Extra = {}): RemoteField =>
   ({ section, key, label, type, ...extra })
 const main = field('main_settings')
 const joystick = field('joystick')

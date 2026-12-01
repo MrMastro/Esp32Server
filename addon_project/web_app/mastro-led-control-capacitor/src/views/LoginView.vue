@@ -42,7 +42,7 @@
             </div>
 
             <div v-if="errorMessage" class="alert alert-danger py-2" role="alert">{{ errorMessage }}</div>
-            <button id="submitLoginForUpdate" class="btn btn-primary" type="submit">Impostazioni</button>
+            <button id="submitLoginForUpdate" class="btn btn-primary" type="submit">{{ action }}</button>
           </form>
         </div>
 
@@ -76,6 +76,7 @@ const password = ref('')
 const wasValidated = ref(false)
 const showPasswordError = ref(false)
 const errorMessage = ref('')
+const action = ref('Impostazioni') // dove porta l'accesso
 
 let esp32Selected = null
 // Cache in-memory delle ultime password inserite per MAC address, come
@@ -121,7 +122,8 @@ function onSubmit() {
   emit('login', esp32Selected, password.value)
 }
 
-function show(esp32Model, error = '') {
+function show(esp32Model, error = '', actionLabel = action.value) {
+  action.value = actionLabel
   renderForm(esp32Model)
   errorMessage.value = error
   modalInstance?.show()

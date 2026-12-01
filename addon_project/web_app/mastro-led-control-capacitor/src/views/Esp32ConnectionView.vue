@@ -40,6 +40,14 @@
               style="width: 15px; height: 15px; border-radius: 50%; margin-right: 5px;"></span>
             <RoleIconView :role="esp32.infoConnection.role" />
             <span class="deviceName text-start">{{ esp32.infoConnection.deviceName }}</span>
+            <svg v-if="isRemote(esp32)" class="devicesButton border rounded-circle" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="button" aria-label="Gestisci MastroDevices"
+              @click="$emit('devices-click', esp32)">
+              <title>Gestisci MastroDevices</title>
+              <!-- lampadina con elenco -->
+              <path d="M6.5 14.5c0-1.6-2.3-2.4-2.3-5.2a4.3 4.3 0 0 1 8.6 0c0 2.8-2.3 3.6-2.3 5.2zM7 17.7h3" />
+              <path d="M16 7.5h4M16 12h4M14 16.5h6" />
+            </svg>
             <svg class="bi bi-tools border rounded-circle" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em"
               fill="currentColor" viewBox="0 0 16 16" style="width: 25px; height: 25px;"
               @click="$emit('info-click', esp32)">
@@ -97,7 +105,7 @@ const props = defineProps({
   connections: { type: Array, default: () => [] },
   debugMessage: { type: String, default: '' },
 })
-const emit = defineEmits(['toggle-connection', 'info-click', 'update-status', 'search', 'advanced-search'])
+const emit = defineEmits(['toggle-connection', 'info-click', 'devices-click', 'update-status', 'search', 'advanced-search'])
 
 // Telecomandi sempre in cima; tra dispositivi dello stesso ruolo resta l'ordine della ricerca.
 const sortedConnections = computed(() => [...props.connections].sort((a, b) => Number(isRemote(b)) - Number(isRemote(a))))
@@ -162,6 +170,12 @@ function onIpInput() {
 /* solo il nome si adatta: casella, stato e icona non si restringono */
 .deviceRow > * {
   flex: none;
+}
+.devicesButton {
+  width: 25px;
+  height: 25px;
+  padding: 2px;
+  margin-right: 8px;
 }
 .deviceRow > .deviceName {
   flex: 1;

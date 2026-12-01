@@ -2,7 +2,9 @@ import FrontEndMessage from '../constants/FrontEndMessageItalian'
 import NoConnectException from '../exceptions/NoConnectException'
 import UnauthorizedErrorException from '../exceptions/UnauthorizedErrorException'
 import { isRemote, type Esp32Model } from '../models/Esp32Model'
-import SettingsService, { devicePasswordOf, rebootTimeoutMs, type DeviceSettings } from '../services/SettingsService'
+import SettingsService, { devicePasswordOf, isRemoteSettings, rebootTimeoutMs, type DeviceSettings } from '../services/SettingsService'
+import type { EspDevice } from '../models/EspDeviceModel'
+import type { WifiNetwork } from '../models/WifiNetworkModel'
 import type { Credentials } from '../utils/HttpUtils'
 import type { useEsp32Connections } from './Esp32ConnectionController'
 
@@ -14,6 +16,10 @@ interface SettingsUi {
   forgetPassword(macAdress: string): void
   showSettings(device: Esp32Model, settings: DeviceSettings, error?: string): void
   hideSettings(device: Esp32Model): Promise<void>
+  showDevices(device: Esp32Model, devices: EspDevice[], error?: string): void
+  hideDevices(): Promise<void>
+  showWifi(device: Esp32Model, networks: WifiNetwork[], error: string): void
+  hideWifi(): Promise<void>
 }
 
 const describeError = (error: unknown) => {
@@ -30,8 +36,9 @@ export const useDeviceSettings = ({ run, notify, setOnline, waitReboot }: Connec
 
   // Solo in memoria, per dispositivo (MAC): servono a ogni richiesta protetta.
   const credentialsByMac = new Map<string, Credentials>()
+  const settingsByMac = new Map<string, DeviceSettings>() // ultime lette
 
-  const login = async (device: Esp32Model, password: string) => {
+  const login = async (device: Esp32Model, password: string, target: 'settings' | 'devices' = 'settings') => {
     const { ip, deviceName, macAdress } = device.infoConnection!
     const credentials = { deviceName, devicePassword: password }
     await ui.hideLogin()
@@ -40,8 +47,12 @@ export const useDeviceSettings = ({ run, notify, setOnline, waitReboot }: Connec
         await SettingsService.login(ip, credentials)
         const settings = await SettingsService.getSettings(ip, credentials, isRemote(device))
         credentialsByMac.set(macAdress, credentials)
+        settingsByMac.set(macAdress, settings)
         setOnline(device, true)
-        return () => ui.showSettings(device, settings)
+        if (target === 'settings') return () => ui.showSettings(device, settings)
+        const devices = isRemoteSettings(settings) ? settings.espDevices : undefined
+        if (devices) return () => ui.showDevices(device, devices)
+        alertDevice(device, false, FrontEndMessage.devicesNotAvailable)
       } catch (error) {
         if (error instanceof UnauthorizedErrorException) {
           setOnline(device, true)
@@ -55,14 +66,19 @@ export const useDeviceSettings = ({ run, notify, setOnline, waitReboot }: Connec
     })
   }
 
-  const save = async (device: Esp32Model, settings: DeviceSettings) => {
+  // Invia 'build()', poi aspetta il riavvio. 'reopen': finestra da riaprire, con le modifiche, se il firmware rifiuta.
+  const submit = async (
+    device: Esp32Model,
+    build: (credentials: Credentials) => object | Promise<object>,
+    reopen: (error: string) => void,
+    next?: DeviceSettings, // solo se possono cambiare nome e password
+  ) => {
     const { ip, macAdress } = device.infoConnection!
     const credentials = credentialsByMac.get(macAdress)
-    await ui.hideSettings(device)
     if (!credentials) return ui.showLogin(device, FrontEndMessage.unauthorizedRelogin)
     await run(async () => {
       try {
-        await SettingsService.saveSettings(ip, settings, credentials)
+        await SettingsService.saveSettings(ip, await build(credentials), credentials)
       } catch (error) {
         if (error instanceof UnauthorizedErrorException) return () => ui.showLogin(device, FrontEndMessage.unauthorizedRelogin)
         if (error instanceof NoConnectException) {
@@ -71,15 +87,47 @@ export const useDeviceSettings = ({ run, notify, setOnline, waitReboot }: Connec
           return
         }
         // rifiutate dal firmware: si riapre la finestra senza perdere le modifiche
-        return () => ui.showSettings(device, settings, describeError(error))
+        return () => reopen(describeError(error))
       }
-      // nome o password potrebbero essere cambiati
-      credentialsByMac.delete(macAdress)
-      if (devicePasswordOf(settings) !== credentials.devicePassword) ui.forgetPassword(macAdress)
-      const online = await waitReboot(device, rebootTimeoutMs(settings))
+      const previous = settingsByMac.get(macAdress)
+      if (next) {
+        const { deviceName } = isRemoteSettings(next) ? next.main_settings : next
+        const samePassword = devicePasswordOf(next) === credentials.devicePassword
+        if (!samePassword) ui.forgetPassword(macAdress)
+        if (!samePassword || deviceName !== credentials.deviceName) credentialsByMac.delete(macAdress)
+      }
+      const online = await waitReboot(device, rebootTimeoutMs(previous))
       alertDevice(device, true, online ? FrontEndMessage.settingsSavedOnline : FrontEndMessage.settingsSavedOffline)
     })
   }
 
-  return { login, save }
+  const save = async (device: Esp32Model, settings: DeviceSettings) => {
+    await ui.hideSettings(device)
+    await submit(device, () => settings, (error) => ui.showSettings(device, settings, error), settings)
+  }
+
+  // Solo le reti WiFi: il resto della configurazione non cambia.
+  const saveWifi = async (device: Esp32Model, wifiNetworks: WifiNetwork[]) => {
+    await ui.hideWifi()
+    const build = async (credentials: Credentials) => {
+      // il riavvio può dover scorrere la lista nuova
+      const previous = settingsByMac.get(device.infoConnection!.macAdress)
+      if (previous) (isRemoteSettings(previous) ? previous.main_settings : previous).wifiNetworks = wifiNetworks
+      if (isRemote(device)) return { main_settings: { wifiNetworks } }
+      // il MastroDevice vuole l'oggetto completo: si rilegge, così non si riscrivono valori vecchi
+      return { ...(await SettingsService.getSettings(device.infoConnection!.ip, credentials, false)), wifiNetworks }
+    }
+    await submit(device, build, (error) => ui.showWifi(device, wifiNetworks, error))
+  }
+
+  // Solo i MastroDevices di un telecomando.
+  const saveDevices = async (device: Esp32Model, espDevices: EspDevice[]) => {
+    await ui.hideDevices()
+    await submit(device, () => ({ espDevices }), (error) => ui.showDevices(device, espDevices, error))
+  }
+
+  // password già usata con successo da quando l'app è aperta
+  const passwordOf = (macAdress: string) => credentialsByMac.get(macAdress)?.devicePassword ?? ''
+
+  return { login, save, saveWifi, saveDevices, passwordOf }
 }

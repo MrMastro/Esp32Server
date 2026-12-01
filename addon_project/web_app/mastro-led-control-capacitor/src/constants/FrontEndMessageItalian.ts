@@ -23,6 +23,7 @@ const FrontEndMessage = (() => {
     const settingsUnknown = "Il dispositivo non ha risposto: le impostazioni potrebbero essere state salvate, verifica prima di riprovare";
     const initialEffectRequired = "Il firmware non permette di salvare le impostazioni senza un effetto iniziale: impostane uno e riprova";
     const selectOneDevice = "Tocca l'icona degli attrezzi accanto al dispositivo da configurare";
+    const devicesNotAvailable = "Il telecomando non fornisce la lista dei MastroDevices: aggiorna il firmware o controlla espDevices.json sulla microSD";
     const genericError = "Errore Generico";
     
     return {
@@ -46,6 +47,7 @@ const FrontEndMessage = (() => {
         settingsUnknown,
         initialEffectRequired,
         selectOneDevice,
+        devicesNotAvailable,
         genericError
     };
 })();

@@ -167,11 +167,11 @@ static void handleInfoHello()
 // ---------------------------------------------------------------------------
 // API dell'app, stessi percorsi e stesse risposte del MastroDevice:
 //   POST /api/v1/login         { deviceName, devicePassword } -> { code, message, description }
-//   GET  /api/v1/getSettings   Authorization: Basic -> { status, data: { main_settings, joystick, wireless } }
+//   GET  /api/v1/getSettings   Authorization: Basic -> { status, data: { main_settings, joystick, wireless, espDevices } }
 //   POST /api/v1/saveSettings  Authorization: Basic, corpo = data -> { status }, poi riavvio
 // ---------------------------------------------------------------------------
 static const uint32_t APP_REBOOT_DELAY_MS = 3000; // il tempo di consegnare la risposta; l'app cerca il telecomando dopo 5 s
-static const size_t APP_MAX_BODY = 6144;
+static const size_t APP_MAX_BODY = 10240;
 
 static void fillStatus(JsonObject status, int code, const String &description)
 {

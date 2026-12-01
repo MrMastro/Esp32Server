@@ -16,6 +16,7 @@
               :connections="connections"
               @toggle-connection="onToggleConnection"
               @info-click="onOpenLogin"
+              @devices-click="onOpenDevices"
               @update-status="onUpdateStatus"
               @search="onSearch"
               @advanced-search="onAdvancedSearch"
@@ -46,8 +47,10 @@
            imperativa tramite template ref + defineExpose, invece di forzare
            tutto a v-if/v-model, per restare più fedeli al comportamento
            originale (bootstrap.Modal gestisce le sue transizioni). -->
-      <SettingsView ref="settingsViewRef" @save="onSaveSettings" />
-      <RemoteSettingsView ref="remoteSettingsViewRef" @save="onSaveSettings" />
+      <SettingsView ref="settingsViewRef" @save="onSaveSettings" @manage-wifi="onManageWifi" />
+      <RemoteSettingsView ref="remoteSettingsViewRef" @save="onSaveSettings" @manage-wifi="onManageWifi" />
+      <WifiNetworksView ref="wifiViewRef" @save="saveWifi" @cancel="(device) => settingsViewOf(device).reopen()" />
+      <EspDevicesView ref="devicesViewRef" :known-devices="knownDevices" :password-of="passwordOf" @save="saveDevices" />
       <LoginView ref="loginViewRef" @login="onLogin" />
       <WaitView ref="waitViewRef" />
       <AlertMessageView ref="alertViewRef" />
@@ -60,7 +63,7 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useEsp32Connections } from '../controllers/Esp32ConnectionController'
 import { useLedCommands } from '../controllers/LedController'
 import { useDeviceSettings } from '../controllers/SettingsController'
@@ -72,6 +75,8 @@ import Esp32ConnectionView from '../views/Esp32ConnectionView.vue'
 import MainView from '../views/MainView.vue'
 import SettingsView from '../views/SettingsView.vue'
 import RemoteSettingsView from '../views/RemoteSettingsView.vue'
+import WifiNetworksView from '../views/WifiNetworksView.vue'
+import EspDevicesView from '../views/EspDevicesView.vue'
 import LoginView from '../views/LoginView.vue'
 import WaitView from '../views/WaitView.vue'
 import AlertMessageView from '../views/AlertMessageView.vue'
@@ -81,6 +86,8 @@ import FooterView from '../views/FooterView.vue'
 const mainViewRef = ref(null);
 const settingsViewRef = ref(null);
 const remoteSettingsViewRef = ref(null);
+const wifiViewRef = ref(null);
+const devicesViewRef = ref(null);
 
 // Ogni ruolo ha la sua finestra: MastroDevice e MastroRemote hanno configurazioni diverse.
 const settingsViewOf = (device) => (isRemote(device) ? remoteSettingsViewRef : settingsViewRef).value;
@@ -97,16 +104,39 @@ const esp32 = useEsp32Connections({
 const { connections, search, advancedSearch, updateStatus, updateStatusInBackground, toggle } = esp32;
 const { effects, updateEffects, startEffect, stopEffect, saveInitialEffect, clearInitialEffect } = useLedCommands(esp32);
 
-const { login, save } = useDeviceSettings(esp32, {
+const { login, save, saveWifi, saveDevices, passwordOf } = useDeviceSettings(esp32, {
   showLogin: (device, error) => loginViewRef.value?.show(device, error),
   hideLogin: async () => { await loginViewRef.value?.hide(); },
   forgetPassword: (macAdress) => loginViewRef.value?.forgetPassword(macAdress),
   showSettings: (device, settings, error) => settingsViewOf(device)?.show(device, settings, error),
+  showDevices: (device, devices, error) => devicesViewRef.value?.show(device, devices, error),
+  hideDevices: async () => { await devicesViewRef.value?.hide(); },
+  showWifi: (device, networks, error) => wifiViewRef.value?.show(device, networks, { error }),
+  hideWifi: async () => { await wifiViewRef.value?.hide(); },
   hideSettings: async (device) => { await settingsViewOf(device)?.hide(); },
 });
 
-const onOpenLogin = (device) => loginViewRef.value?.show(device);
-const onLogin = (device, password) => login(device, password);
+// MastroDevices noti all'app, da proporre al telecomando
+const knownDevices = computed(() => connections.value.filter((d) => !isRemote(d)));
+
+// L'accesso porta alle impostazioni oppure ai MastroDevices del telecomando.
+let loginTarget = 'settings';
+const onOpenLogin = (device) => {
+  loginTarget = 'settings';
+  loginViewRef.value?.show(device, '', 'Impostazioni');
+};
+const onOpenDevices = (device) => {
+  loginTarget = 'devices';
+  loginViewRef.value?.show(device, '', 'MastroDevices');
+};
+const onLogin = (device, password) => login(device, password, loginTarget);
+// Le reti WiFi hanno la loro finestra, che prende il posto delle impostazioni.
+const onManageWifi = async (device) => {
+  const view = settingsViewOf(device);
+  const { wifiNetworks, communicationMode } = view.getSettings();
+  await view.hide();
+  wifiViewRef.value?.show(device, wifiNetworks, { communicationMode, dirty: view.isDirty() });
+};
 const onSaveSettings = (device, settings) => save(device, settings);
 // Dal menu: se è selezionato un solo dispositivo si apre il suo accesso.
 const onOpenSettings = () => {
