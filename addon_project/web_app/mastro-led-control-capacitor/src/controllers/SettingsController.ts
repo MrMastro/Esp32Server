@@ -1,9 +1,8 @@
 import FrontEndMessage from '../constants/FrontEndMessageItalian'
 import NoConnectException from '../exceptions/NoConnectException'
 import UnauthorizedErrorException from '../exceptions/UnauthorizedErrorException'
-import type { Esp32Model } from '../models/Esp32Model'
-import type SettingsModel from '../models/SettingModel'
-import SettingsService from '../services/SettingsService'
+import { isRemote, type Esp32Model } from '../models/Esp32Model'
+import SettingsService, { devicePasswordOf, type DeviceSettings } from '../services/SettingsService'
 import type { Credentials } from '../utils/HttpUtils'
 import type { useEsp32Connections } from './Esp32ConnectionController'
 
@@ -13,8 +12,8 @@ interface SettingsUi {
   showLogin(device: Esp32Model, error?: string): void
   hideLogin(): Promise<void>
   forgetPassword(macAdress: string): void
-  showSettings(device: Esp32Model, settings: SettingsModel, error?: string): void
-  hideSettings(): Promise<void>
+  showSettings(device: Esp32Model, settings: DeviceSettings, error?: string): void
+  hideSettings(device: Esp32Model): Promise<void>
 }
 
 const describeError = (error: unknown) => {
@@ -39,7 +38,7 @@ export const useDeviceSettings = ({ run, notify, setOnline, waitReboot }: Connec
     await run(async () => {
       try {
         await SettingsService.login(ip, credentials)
-        const settings = await SettingsService.getSettings(ip, credentials)
+        const settings = await SettingsService.getSettings(ip, credentials, isRemote(device))
         credentialsByMac.set(macAdress, credentials)
         setOnline(device, true)
         return () => ui.showSettings(device, settings)
@@ -56,10 +55,10 @@ export const useDeviceSettings = ({ run, notify, setOnline, waitReboot }: Connec
     })
   }
 
-  const save = async (device: Esp32Model, settings: SettingsModel) => {
+  const save = async (device: Esp32Model, settings: DeviceSettings) => {
     const { ip, macAdress } = device.infoConnection!
     const credentials = credentialsByMac.get(macAdress)
-    await ui.hideSettings()
+    await ui.hideSettings(device)
     if (!credentials) return ui.showLogin(device, FrontEndMessage.unauthorizedRelogin)
     await run(async () => {
       try {
@@ -76,7 +75,7 @@ export const useDeviceSettings = ({ run, notify, setOnline, waitReboot }: Connec
       }
       // nome o password potrebbero essere cambiati
       credentialsByMac.delete(macAdress)
-      if (settings.devicePassword !== credentials.devicePassword) ui.forgetPassword(macAdress)
+      if (devicePasswordOf(settings) !== credentials.devicePassword) ui.forgetPassword(macAdress)
       const online = await waitReboot(device)
       alertDevice(device, true, online ? FrontEndMessage.settingsSavedOnline : FrontEndMessage.settingsSavedOffline)
     })

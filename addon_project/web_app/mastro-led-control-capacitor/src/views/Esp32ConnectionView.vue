@@ -30,12 +30,15 @@
         style="margin: 10px; flex: 1; min-width: 0;">
 
         <template v-if="connections.length > 0">
-          <div v-for="(esp32, index) in connections" :key="index"
+          <div v-for="(esp32, index) in sortedConnections" :key="index"
             class="esp32PanelConnection deviceRow d-flex align-items-center">
-            <input type="checkbox" class="elementEsp32" style="width: 25px; height: 25px;" :checked="esp32.active"
+            <!-- un telecomando non si seleziona: lo spazio resta per allineare le righe -->
+            <span v-if="isRemote(esp32)" class="elementEsp32" style="width: 25px;"></span>
+            <input v-else type="checkbox" class="elementEsp32" style="width: 25px; height: 25px;" :checked="esp32.active"
               @change="$emit('toggle-connection', esp32, $event.target.checked)" />
             <span class="ms-2 elementEsp32" :class="'indicator-' + esp32.connectionState"
               style="width: 15px; height: 15px; border-radius: 50%; margin-right: 5px;"></span>
+            <RoleIconView :role="esp32.infoConnection.role" />
             <span class="deviceName text-start">{{ esp32.infoConnection.deviceName }}</span>
             <svg class="bi bi-tools border rounded-circle" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em"
               fill="currentColor" viewBox="0 0 16 16" style="width: 25px; height: 25px;"
@@ -82,7 +85,9 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
+import { isRemote } from '../models/Esp32Model'
+import RoleIconView from './RoleIconView.vue'
 
 // connections: array di { infoConnection, connectionState, active, espConnection }
 // sostituisce l'array interno this.arrayConnections dell'originale, che
@@ -93,6 +98,9 @@ const props = defineProps({
   debugMessage: { type: String, default: '' },
 })
 const emit = defineEmits(['toggle-connection', 'info-click', 'update-status', 'search', 'advanced-search'])
+
+// Telecomandi sempre in cima; tra dispositivi dello stesso ruolo resta l'ordine della ricerca.
+const sortedConnections = computed(() => [...props.connections].sort((a, b) => Number(isRemote(b)) - Number(isRemote(a))))
 
 const advancedSearchMode = ref(false)
 const ipInput = ref('')

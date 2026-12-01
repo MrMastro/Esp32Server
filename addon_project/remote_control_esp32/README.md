@@ -44,6 +44,37 @@ funziona solo da quando il firmware è sulla scheda e `ota_upload` è `true` nel
 Il PC deve essere sulla stessa rete della scheda (in AP_MODE: collegarsi al WiFi `ssidAP`).
 Ogni firmware caricato deve contenere l'OTA, altrimenti si torna all'upload via USB.
 
+## API getInfoHello
+
+`GET http://<ip>/api/v1/getInfoHello`, senza autenticazione: identifica il telecomando, nello stesso formato
+degli ESP32 con i LED. Il campo `role` li distingue: `MastroRemote` (telecomando) o `MastroDevice` (LED).
+Non risponde in modalità SD (`microsd`).
+
+```json
+{ "deviceName": "ESP32_Remote", "ip": "192.168.4.1", "macAdress": "AA:BB:CC:DD:EE:FF", "role": "MastroRemote" }
+```
+
+La **RICERCA ESP32** del menu ignora chi risponde con `MastroRemote`.
+
+## API dell'app (login, lettura e salvataggio)
+
+Stessi percorsi, autenticazione e formato delle risposte del MastroDevice:
+
+| API | Richiesta | Risposta |
+| --- | --- | --- |
+| `POST /api/v1/login` | `{ "deviceName", "devicePassword" }` | `{ code, message, description }`: 200 o 401 |
+| `GET /api/v1/getSettings` | header `Authorization: Basic base64(deviceName:devicePassword)` | `{ status, data }` |
+| `POST /api/v1/saveSettings` | stesso header, corpo uguale a `data` | `{ status }`, poi riavvio dopo 1,5 s |
+
+`data` contiene i tre file di configurazione: `{ "main_settings": {...}, "joystick": {...}, "wireless": {...} }`.
+Nel salvataggio i campi (o i file) assenti restano invariati, una chiave sconosciuta viene rifiutata, e nulla viene scritto
+se anche un solo valore non è valido. Si scrivono solo i file cambiati; la versione precedente resta in `<file>.bak`.
+Cambiare `deviceName` o `devicePassword` cambia anche le credenziali dell'OTA.
+`espDevices.json` non è modificabile da qui.
+
+Codici: `400` valore non valido · `401` credenziali errate · `409` riavvio già in corso · `500` errore microSD ·
+`503` microSD assente.
+
 ## API impostazioni
 
 `POST http://<ip>/api/settings` con corpo JSON: `deviceName` e `devicePassword` (autenticazione)
@@ -71,7 +102,7 @@ Chiavi modificabili e validazione:
 | `ssidAP`, `ssidWIFI` | stringa da 1 a 32 caratteri |
 | `passwordAP`, `passwordWIFI` | vuota (rete aperta) o da 8 a 63 caratteri |
 
-`deviceName` e `devicePassword` non sono modificabili via API (servono per l'autenticazione).
+`deviceName` e `devicePassword` non sono modificabili con questa API (servono per l'autenticazione).
 
 Risposte: `200` salvato · `400` richiesta non valida · `401` credenziali errate · `409` riavvio già in corso ·
 `503` SD assente · `500` scrittura fallita. Corpo: `{"status": "ok"|"error", "message": "..."}`.

@@ -20,4 +20,7 @@ struct SettingsValidation
 //  - il valore deve avere tipo e formato corretti per quella chiave
 SettingsValidation validateSettingsRequest(const JsonDocument &request, const SettingsModel &current);
 
+// Controlla tipo e formato del valore di una chiave di main_settings.json. Ritorna "" se valido, altrimenti l'errore.
+String validateSettingsValue(const String &key, JsonVariantConst value);
+
 #endif // SETTINGS_VALIDATOR_H

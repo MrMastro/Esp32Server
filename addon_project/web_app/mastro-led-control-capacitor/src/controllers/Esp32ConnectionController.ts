@@ -1,7 +1,7 @@
 import { ref } from 'vue'
 import FrontEndMessage from '../constants/FrontEndMessageItalian'
 import GenericErrorException from '../exceptions/GenericErrorException'
-import { ConnectionInfo, type Esp32Model } from '../models/Esp32Model'
+import { ConnectionInfo, isRemote, type Esp32Model } from '../models/Esp32Model'
 import Esp32ConnectionService from '../services/Esp32ConnectionService'
 import LocalNetworkService from '../services/LocalNetworkService'
 import LocalStorageService from '../services/LocalStorageService'
@@ -100,7 +100,8 @@ export const useEsp32Connections = (ui: ControllerUi) => {
   }
 
   // I comandi vanno a tutti i dispositivi selezionati, anche offline: ogni invio è un nuovo tentativo.
-  const getActive = () => connections.value.filter((d) => d.active)
+  // Mai ai telecomandi.
+  const getActive = () => connections.value.filter((d) => d.active && !isRemote(d))
   const setOnline = (device: Esp32Model, online: boolean) =>
     service.setDeviceState(device, online ? ConnectionInfo.ONLINE : ConnectionInfo.OFFLINE)
 

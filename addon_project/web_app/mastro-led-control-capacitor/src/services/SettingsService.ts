@@ -1,21 +1,33 @@
 import ConstantApiList from '../constants/apiList'
 import GenericErrorException from '../exceptions/GenericErrorException'
+import type RemoteSettingModel from '../models/RemoteSettingModel'
 import type SettingsModel from '../models/SettingModel'
 import HttpUtils, { type Credentials } from '../utils/HttpUtils'
+
+// MastroDevice o MastroRemote: stesse API, contenuto diverso.
+export type DeviceSettings = SettingsModel | RemoteSettingModel
+
+export const isRemoteSettings = (settings: DeviceSettings): settings is RemoteSettingModel => 'main_settings' in settings
+
+export const devicePasswordOf = (settings: DeviceSettings) =>
+  isRemoteSettings(settings) ? settings.main_settings.devicePassword : settings.devicePassword
 
 const SettingsService = {
   // Credenziali errate: UnauthorizedErrorException
   login: (host: string, credentials: Credentials) => HttpUtils.postCustom(host, ConstantApiList.loginApi, '', credentials),
 
-  async getSettings(host: string, credentials: Credentials): Promise<SettingsModel> {
+  async getSettings(host: string, credentials: Credentials, remote: boolean): Promise<DeviceSettings> {
     const { data } = await HttpUtils.getAuthorized(host, ConstantApiList.getSettingsApi, credentials)
     const settings = (typeof data === 'string' ? JSON.parse(data) : data)?.data
-    if (!settings?.deviceName || !settings.ledSettings) throw new GenericErrorException('Impostazioni ricevute non valide')
+    const valid = remote
+      ? settings?.main_settings?.deviceName && settings.joystick && settings.wireless
+      : settings?.deviceName && settings.ledSettings
+    if (!valid) throw new GenericErrorException('Impostazioni ricevute non valide')
     return settings
   },
 
   // Il firmware azzera i campi assenti (joystick, OTA...): inviare sempre l'oggetto completo letto dal dispositivo.
-  saveSettings: (host: string, settings: SettingsModel, credentials: Credentials) =>
+  saveSettings: (host: string, settings: DeviceSettings, credentials: Credentials) =>
     HttpUtils.postAuthorized(host, ConstantApiList.saveSettigsApi, settings, credentials),
 }
 

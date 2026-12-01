@@ -7,6 +7,7 @@
 #include <lwip/etharp.h>
 #include <lwip/tcpip.h>
 #include <lwip/priv/tcpip_priv.h>
+#include "DeviceRole.h"
 #include "EspDevices.h"
 #include "storage/SdStorage.h"
 #include "system/ExclusiveExecution.h"
@@ -332,6 +333,8 @@ static bool askHello(const Host &host, FoundDevice &device)
     JsonDocument doc;
     if (code != 200 || deserializeJson(doc, body))
       return false; // ha risposto, ma non e' un Esp32Server
+    if (doc["role"] == ROLE_MASTRO_REMOTE)
+      return false; // un altro telecomando: non e' un dispositivo da comandare
     struct eth_addr mac;
     device.name = doc["deviceName"] | "";
     device.mac = doc["macAdress"] | "";

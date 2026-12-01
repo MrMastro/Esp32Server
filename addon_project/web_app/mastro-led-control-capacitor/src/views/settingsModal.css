@@ -1,0 +1,115 @@
+/* Finestra impostazioni, comune a MastroDevice (SettingsView) e MastroRemote (RemoteSettingsView) */
+.alert-warning,
+.alert-warning li {
+  text-align: left !important;
+}
+input:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+select option:disabled {
+  color: #777;
+}
+.modal-body .card {
+  padding: 12px;
+}
+.modal-body .card-body {
+  padding: 8px 0;
+}
+.modal-body h2 {
+  margin-bottom: 0;
+  font-size: 1.3rem;
+}
+.modal-body h4 {
+  margin: 12px 0 8px;
+  font-size: 1.05rem;
+  opacity: 0.85;
+}
+/* etichetta a sinistra e campo a destra: il CSS globale centra tutto e fissa le altezze */
+.modal-body .ContainAction {
+  display: grid !important;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  margin: 0 !important;
+  padding: 6px 0;
+}
+.modal-body .containerLabel {
+  width: auto;
+  max-height: none !important;
+  margin: 0;
+  padding: 0;
+  text-align: left !important;
+}
+.modal-body .containerLabel {
+  display: block !important;
+}
+.modal-body .containerLabel > label {
+  display: block;
+  width: 100%;
+  min-width: 0 !important;
+  min-height: 0;
+  margin: 0;
+  font-size: 13px !important;
+  text-align: left !important;
+}
+.modal-body .containerOfComponent {
+  width: auto !important;
+  min-width: 0;
+  height: auto !important;
+  margin: 0;
+  padding: 0;
+}
+/* casella, pin e quantità di ogni striscia affiancati, con la didascalia sotto */
+.modal-body .containerOfComponent {
+  display: flex !important;
+  justify-content: flex-start !important;
+  align-items: center !important;
+  text-align: left !important;
+}
+.modal-body .containerOfComponent > div {
+  width: auto !important;
+  height: auto !important;
+  margin: 0 !important;
+  flex: 1;
+  min-width: 0;
+}
+.modal-body .containerOfComponent input[type='number'] {
+  min-width: 0;
+  max-width: 80px !important;
+  margin: 0 !important;
+}
+.modal-body .containerOfComponent .form-label {
+  min-width: 0 !important;
+  min-height: 0;
+  margin: 2px 0 0;
+  font-size: 12px;
+}
+.modal-body .containerOfComponent input[type='checkbox'] {
+  width: 26px !important;
+  height: 26px !important;
+  margin: 0;
+}
+.modal-body .containerOfComponent input[type='text'],
+.modal-body .containerOfComponent input[type='password'],
+.modal-body .containerOfComponent select {
+  width: 100% !important;
+}
+/* strisce: casella, quantità e pin su tre colonne */
+.modal-body .containerOfComponent > div > input.d-xl-flex[type='number'] {
+  width: 100% !important;
+  max-width: 55px !important;
+}
+/* schermi stretti */
+@media (max-width: 345px) {
+  .modal-body {
+    padding: 8px;
+  }
+  .modal-body .card {
+    padding: 8px;
+  }
+  .modal-body .containerOfComponent > div > input[type='number'] {
+    width: 44px !important;
+  }
+}

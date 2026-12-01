@@ -1,10 +1,13 @@
-import InfoEsp32Model from "./InfoEsp32Model";
+import InfoEsp32Model, { DeviceRole } from "./InfoEsp32Model";
 
 export const ConnectionInfo = {
     ONLINE: "ONLINE",
     OFFLINE: "OFFLINE",
     UNKNOWN: "UNKNOWN"
 };
+
+// Funzione e non metodo: i dispositivi riletti dalla memoria sono oggetti semplici.
+export const isRemote = (device: Pick<Esp32Model, "infoConnection">) => device.infoConnection?.role === DeviceRole.REMOTE;
 
 export class Esp32Model {
     infoConnection: InfoEsp32Model | null;
@@ -25,7 +28,7 @@ export class Esp32Model {
         }
         this.infoConnection = infoEsp32;
         this.connectionState = connectionState;
-        this.active = true;
+        this.active = !isRemote(this); // un telecomando non riceve comandi
     }
 
     // Metodo per aggiornare le impostazioni del dispositivo

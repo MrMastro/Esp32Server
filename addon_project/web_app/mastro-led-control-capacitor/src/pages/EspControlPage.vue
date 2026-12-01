@@ -47,6 +47,7 @@
            tutto a v-if/v-model, per restare più fedeli al comportamento
            originale (bootstrap.Modal gestisce le sue transizioni). -->
       <SettingsView ref="settingsViewRef" @save="onSaveSettings" />
+      <RemoteSettingsView ref="remoteSettingsViewRef" @save="onSaveSettings" />
       <LoginView ref="loginViewRef" @login="onLogin" />
       <WaitView ref="waitViewRef" />
       <AlertMessageView ref="alertViewRef" />
@@ -63,12 +64,14 @@ import { onMounted, ref } from 'vue';
 import { useEsp32Connections } from '../controllers/Esp32ConnectionController'
 import { useLedCommands } from '../controllers/LedController'
 import { useDeviceSettings } from '../controllers/SettingsController'
+import { isRemote } from '../models/Esp32Model'
 import FrontEndMessage from '../constants/FrontEndMessageItalian'
 
 import HeaderView from '../views/HeaderView.vue'
 import Esp32ConnectionView from '../views/Esp32ConnectionView.vue'
 import MainView from '../views/MainView.vue'
 import SettingsView from '../views/SettingsView.vue'
+import RemoteSettingsView from '../views/RemoteSettingsView.vue'
 import LoginView from '../views/LoginView.vue'
 import WaitView from '../views/WaitView.vue'
 import AlertMessageView from '../views/AlertMessageView.vue'
@@ -77,6 +80,10 @@ import FooterView from '../views/FooterView.vue'
 // Refs per componenti figli futuri
 const mainViewRef = ref(null);
 const settingsViewRef = ref(null);
+const remoteSettingsViewRef = ref(null);
+
+// Ogni ruolo ha la sua finestra: MastroDevice e MastroRemote hanno configurazioni diverse.
+const settingsViewOf = (device) => (isRemote(device) ? remoteSettingsViewRef : settingsViewRef).value;
 const loginViewRef = ref(null);
 const waitViewRef = ref(null);
 const alertViewRef = ref(null);
@@ -94,8 +101,8 @@ const { login, save } = useDeviceSettings(esp32, {
   showLogin: (device, error) => loginViewRef.value?.show(device, error),
   hideLogin: async () => { await loginViewRef.value?.hide(); },
   forgetPassword: (macAdress) => loginViewRef.value?.forgetPassword(macAdress),
-  showSettings: (device, settings, error) => settingsViewRef.value?.show(device, settings, error),
-  hideSettings: async () => { await settingsViewRef.value?.hide(); },
+  showSettings: (device, settings, error) => settingsViewOf(device)?.show(device, settings, error),
+  hideSettings: async (device) => { await settingsViewOf(device)?.hide(); },
 });
 
 const onOpenLogin = (device) => loginViewRef.value?.show(device);

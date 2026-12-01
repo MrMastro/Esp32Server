@@ -10,6 +10,7 @@
 #include "network/WifiConnection.h"
 #include "network/OtaUpload.h"
 #include "settings/SettingsValidator.h"
+#include "settings/RemoteSettingsStore.h"
 #include "system/ExclusiveExecution.h"
 #include "devices/EspDevices.h"
 #include "storage/FsWebDav.h"
@@ -36,6 +37,7 @@
 #include "system/BootButton.h"
 #include "menu/RemoteMenu.h"
 #include "devices/DeviceSearch.h"
+#include "devices/DeviceRole.h"
 
 static SettingsModel settings;
 static DEVICE_MODE deviceMode = DEVICE_MODE::REMOTE_CONTROL;
@@ -148,8 +150,139 @@ static void handlePendingReboot()
   displayFlush();
 }
 
+// GET /api/v1/getInfoHello: stesso formato del MastroDevice, cosi' l'app trova anche il telecomando
+static void handleInfoHello()
+{
+  JsonDocument res;
+  res["deviceName"] = settings.deviceName;
+  // letto al momento: il DHCP puo' cambiarlo dopo l'avvio
+  res["ip"] = (wifiStatus.activeMode == COMMUNICATION_MODE::WIFI_MODE ? WiFi.localIP() : WiFi.softAPIP()).toString();
+  res["macAdress"] = WiFi.macAddress();
+  res["role"] = ROLE_MASTRO_REMOTE;
+  String body;
+  serializeJson(res, body);
+  server.send(200, "application/json", body);
+}
+
+// ---------------------------------------------------------------------------
+// API dell'app, stessi percorsi e stesse risposte del MastroDevice:
+//   POST /api/v1/login         { deviceName, devicePassword } -> { code, message, description }
+//   GET  /api/v1/getSettings   Authorization: Basic -> { status, data: { main_settings, joystick, wireless } }
+//   POST /api/v1/saveSettings  Authorization: Basic, corpo = data -> { status }, poi riavvio
+// ---------------------------------------------------------------------------
+static const uint32_t APP_REBOOT_DELAY_MS = 1500; // l'app aspetta 5 s prima di cercare il telecomando riavviato
+static const size_t APP_MAX_BODY = 4096;
+
+static void fillStatus(JsonObject status, int code, const String &description)
+{
+  status["code"] = code;
+  status["message"] = code == 200 ? "OK" : code == 400 ? "Bad Request" : code == 401 ? "Unauthorized" : "Error";
+  status["description"] = description;
+}
+
+static void sendAppStatus(int code, const String &description)
+{
+  JsonDocument res;
+  fillStatus(res["status"].to<JsonObject>(), code, description);
+  String body;
+  serializeJson(res, body);
+  server.send(code, "application/json", body);
+}
+
+static void handleLogin()
+{
+  JsonDocument request;
+  bool parsed = server.hasArg("plain") && !deserializeJson(request, server.arg("plain")) && request.is<JsonObject>();
+  String name = request["deviceName"] | "", password = request["devicePassword"] | "";
+  bool logged = parsed && !settings.devicePassword.isEmpty() && settings.deviceName == name &&
+                settings.devicePassword == password;
+  int code = !parsed ? 400 : logged ? 200 : 401;
+  JsonDocument res;
+  fillStatus(res.to<JsonObject>(), code,
+             !parsed ? "Errore Serializzazione" : logged ? "Accesso effettuato" : "Credenziali errate");
+  String body;
+  serializeJson(res, body);
+  server.send(code, "application/json", body);
+}
+
+// true se la richiesta puo' proseguire, altrimenti ha gia' risposto
+static bool appRequestAllowed()
+{
+  if (!remoteSettingsAuthorized(settings, server.header("Authorization")))
+    sendAppStatus(401, "Accesso non autorizzato");
+  else if (rebootPending)
+    sendAppStatus(409, "Riavvio già in corso");
+  else if (!sdAvailable)
+    sendAppStatus(503, "microSD non disponibile");
+  else
+    return true;
+  return false;
+}
+
+static void handleGetSettings()
+{
+  if (!appRequestAllowed())
+    return;
+  JsonDocument res, data;
+  String error;
+  if (!remoteSettingsRead(settings, data, error))
+  {
+    sendAppStatus(500, error);
+    return;
+  }
+  fillStatus(res["status"].to<JsonObject>(), 200, "Impostazioni lette");
+  res["data"] = data;
+  String body;
+  serializeJson(res, body);
+  server.send(200, "application/json", body);
+}
+
+static void handleSaveSettings()
+{
+  if (!appRequestAllowed())
+    return;
+  if (!server.hasArg("plain") || server.arg("plain").length() > APP_MAX_BODY)
+  {
+    sendAppStatus(400, "Corpo della richiesta mancante o troppo lungo");
+    return;
+  }
+  JsonDocument request;
+  if (deserializeJson(request, server.arg("plain")))
+  {
+    sendAppStatus(400, "Errore Serializzazione");
+    return;
+  }
+  int code;
+  String error;
+  if (!remoteSettingsSave(settings, request, code, error))
+  {
+    logWarning("[API] impostazioni rifiutate: " + error);
+    sendAppStatus(code, error);
+    return;
+  }
+  logInfo("[API] impostazioni salvate dall'app, riavvio");
+  sendAppStatus(200, "Impostazioni salvate con successo, il telecomando verrà riavviato");
+
+  // come dal menu: uscendo da ESP-NOW si avvisano i dispositivi collegati
+  String transport = request["main_settings"]["commandTransportMode"] | settings.commandTransportMode;
+  if (settings.usesEspNow() &&
+      commandTransportModeStringToEnum(transport) == COMMAND_TRANSPORT_MODE::API_CALL)
+    wirelessRequestDisconnect();
+
+  rebootPending = true;
+  rebootKey = "impostazioni";
+  rebootAtMs = millis() + APP_REBOOT_DELAY_MS;
+  rebootShownSeconds = -1;
+}
+
 static void serverBegin()
 {
+  const char *headers[] = {"Authorization"};
+  server.collectHeaders(headers, 1);
+  server.on("/api/v1/login", HTTP_POST, handleLogin);
+  server.on("/api/v1/getSettings", HTTP_GET, handleGetSettings);
+  server.on("/api/v1/saveSettings", HTTP_POST, handleSaveSettings);
+  server.on("/api/v1/getInfoHello", HTTP_GET, handleInfoHello);
   server.on("/api/settings", HTTP_POST, handleSettingsPost);
   server.onNotFound([]()
                     { sendJson(404, "error", "endpoint non trovato"); });

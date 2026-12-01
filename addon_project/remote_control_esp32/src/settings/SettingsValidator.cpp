@@ -40,7 +40,7 @@ static bool isEditable(const String &key)
 }
 
 // Controlla tipo e formato del valore per la chiave. Ritorna "" se valido, altrimenti l'errore.
-static String validateValue(const String &key, JsonVariantConst value)
+String validateSettingsValue(const String &key, JsonVariantConst value)
 {
   if (key == "debug" || key == "ota_upload")
   {
@@ -53,6 +53,14 @@ static String validateValue(const String &key, JsonVariantConst value)
   }
   String s = value.as<String>();
 
+  if (key == "deviceName")
+  {
+    return (s.length() >= 1 && s.length() <= 32) ? "" : "deviceName deve avere da 1 a 32 caratteri";
+  }
+  if (key == "devicePassword")
+  {
+    return (s.length() >= 1 && s.length() <= 64) ? "" : "devicePassword deve avere da 1 a 64 caratteri";
+  }
   if (key == "mode")
   {
     return deviceModeStringToEnum(s) != DEVICE_MODE::UNKNOWN ? "" : "mode non valida (valori: remote_control)";
@@ -122,7 +130,7 @@ SettingsValidation validateSettingsRequest(const JsonDocument &request, const Se
     return fail(400, "chiave non modificabile: " + key);
   }
 
-  String valueError = validateValue(key, obj[key]);
+  String valueError = validateSettingsValue(key, obj[key]);
   if (valueError.length() > 0)
   {
     return fail(400, valueError);

@@ -1,13 +1,20 @@
+export const DeviceRole = {
+    DEVICE: "MastroDevice", // ESP32 con i LED
+    REMOTE: "MastroRemote"  // telecomando
+};
+
 export default class InfoEsp32Model {
     deviceName: string;
     ip: string;
     macAdress: string;
+    role: string;
 
-    constructor(deviceName = "",ip ="", macAdress="") {
+    constructor(deviceName = "",ip ="", macAdress="", role=DeviceRole.DEVICE) {
         // Inizializza i valori del dispositivo
         this.deviceName = deviceName;
         this.ip = ip;
         this.macAdress = macAdress;
+        this.role = role;
     }
 
     // Metodo per aggiornare le impostazioni del dispositivo
@@ -22,7 +29,8 @@ export default class InfoEsp32Model {
 
     static createModel(object: any){
         if(this.validate(object)){
-            return new InfoEsp32Model(object.deviceName, object.ip, object.macAdress);
+            // role assente nei firmware più vecchi, che sono solo MastroDevice
+            return new InfoEsp32Model(object.deviceName, object.ip, object.macAdress, object.role);
         }else{
             console.error("Cannot create, the object passed isn't InfoEsp32Model");
             return null;
