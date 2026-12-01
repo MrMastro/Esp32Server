@@ -27,7 +27,7 @@
           <section>
             <h2><svg viewBox="0 0 24 24"><path d="M12 3v8M6.3 6.5a8 8 0 1 0 11.4 0" /></svg>Effetto iniziale</h2>
             <p class="lead">Parte all'accensione del dispositivo</p>
-            <div class="cardBox initial" :class="{ playing: playing === 'initial' }" :style="{ '--accent': accentOf(initial) }">
+            <div class="cardBox initial" :class="{ playing: playing === 'initial' }">
               <EffectEditor :config="initial" :effects="effects" :strips="strips" allow-none :playing="playing === 'initial'" :busy="sending"
                 @preview="(start) => preview(initial, 'initial', start)" />
             </div>
@@ -434,14 +434,6 @@ h2 svg {
   text-align: left !important;
   transition: border-color 0.2s, box-shadow 0.2s;
 }
-/* filo del colore dell'effetto */
-.cardBox::before {
-  content: '';
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 4px;
-  background: var(--accent);
-}
 .cardBox.open {
   border-color: #3a4d66;
 }
@@ -453,7 +445,7 @@ h2 svg {
   border-color: #ff6b6b;
 }
 .initial {
-  padding: 16px 16px 16px 20px;
+  padding: 16px;
 }
 .summary {
   display: flex;
@@ -461,7 +453,7 @@ h2 svg {
   gap: 13px;
   width: 100%;
   min-height: 70px;
-  padding: 12px 14px 12px 18px;
+  padding: 12px 14px;
   border: 0;
   background: none;
   color: inherit;
@@ -521,7 +513,7 @@ h2 svg {
   transform: rotate(180deg);
 }
 .details {
-  padding: 4px 16px 16px 20px;
+  padding: 4px 16px 16px;
 }
 .triggers {
   margin-top: 18px;
