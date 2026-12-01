@@ -107,7 +107,7 @@ prima, come parametro (`?command=...` o form).
 | dispositivo | `src/controllers/RemoteControllers.cpp` | endpoint `POST /api/v1/remote/pair` |
 | dispositivo | `src/wireless/RemotePairing.*` | telecomando accoppiato (MAC, chiave, `generation`), protetto da sezione critica |
 | dispositivo | `src/wireless/WirelessReceiver.*` | ricevitore ESP-NOW: verifica, applicazione della direzione, `HEARTBEAT_ACK` / `UNKNOWN_SESSION` |
-| dispositivo | `src/Main.cpp` (`remoteControlWirelessTask`) | task wireless, creato dopo il WiFi solo con `remoteControlWireless = true` |
+| dispositivo | `src/Main.cpp` (`remoteControlWirelessTask`) | task wireless, creato dopo il WiFi solo con `enableJoystick` e `remoteControlWireless` a `true` |
 
 Comandi seriali del telecomando: `devices` (stato dei dispositivi, statistiche ESP-NOW, sessioni con impronta
 della chiave, ultimo ACK, heartbeat persi), `pair` (riaccoppia tutti i dispositivi in background),
@@ -279,7 +279,7 @@ Risposta `200`:
 }
 ```
 
-Errori: `400` richiesta non valida, `401` credenziali errate, `403` `remoteControlWireless` disattivato
+Errori: `400` richiesta non valida, `401` credenziali errate, `403` `enableJoystick` o `remoteControlWireless` disattivato
 sul dispositivo, `409` versione di protocollo non supportata.
 
 `deviceName` e `devicePassword` sono quelli di `espDevices.json` e devono coincidere con il `settings.json`
@@ -438,6 +438,7 @@ usati (`[WirelessConfig] ...`).
 
 | Campo | Default | Significato |
 | --- | --- | --- |
+| `enableJoystick` | `false` | `false`: disattivati sia il joystick fisico sia il telecomando wireless, anche con `remoteControlWireless = true` (l'accoppiamento risponde 403) |
 | `remoteControlWireless` | `false` | `true`: ignora i pin e il joystick fisico, ascolta solo il telecomando (**fatto**) |
 | `wirelessSessionTimeoutS` | `30` | senza `SESSION_START`/`DIRECTION` per questo tempo chiude la sessione e torna in modem sleep (deve essere > `sessionTimeoutS` del telecomando; minimo 5) (**fatto**) |
 

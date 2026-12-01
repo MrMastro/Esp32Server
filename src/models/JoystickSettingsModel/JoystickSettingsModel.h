@@ -7,6 +7,7 @@
 class JoystickSettingsModel
 {
 public:
+    // false: disattivati sia il joystick fisico sia il telecomando wireless
     bool enableJoystick;
     int pinSwitch;
     int pinAnalogX;
@@ -16,6 +17,12 @@ public:
     // Telecomando wireless: senza movimenti per questo tempo il dispositivo chiude da solo la sessione e torna
     // in modem sleep (sicurezza se il telecomando si spegne). Deve essere > sessionTimeoutS del telecomando.
     int wirelessSessionTimeoutS = 30;
+
+    // Telecomando wireless attivo solo se il joystick e' abilitato
+    bool useWirelessRemote() const
+    {
+        return enableJoystick && remoteControlWireless;
+    }
 
     // Joystick fisico attivo solo se abilitato e non in modalita' wireless
     bool usePhysicalJoystick() const

@@ -263,10 +263,20 @@
 
                 <div class="d-xl-flex flex-row justify-content-xl-center align-items-xl-center ContainAction">
                   <div class="container containerLabel" style="height: auto; max-height: 25px;">
+                    <label class="form-label text-center form-label-title" style="font-size: 12px; text-align: left; min-width: 90px;">Joystick abilitato</label>
+                  </div>
+                  <div class="text-center d-xl-flex flex-column justify-content-xl-center align-items-xl-center containerOfComponent">
+                    <input id="enableJoystick" v-model="form.joystickSettings.enableJoystick" class="form-check-input" type="checkbox" style="width: 30px; height: 30px;" />
+                  </div>
+                </div>
+
+
+                <div class="d-xl-flex flex-row justify-content-xl-center align-items-xl-center ContainAction">
+                  <div class="container containerLabel" style="height: auto; max-height: 25px;">
                     <label class="form-label text-center form-label-title" style="font-size: 12px; text-align: left; min-width: 90px;">Telecomando wireless</label>
                   </div>
                   <div class="text-center d-xl-flex flex-column justify-content-xl-center align-items-xl-center containerOfComponent">
-                    <input v-model="form.joystickSettings.remoteControlWireless" class="form-check-input" type="checkbox" style="width: 30px; height: 30px;" />
+                    <input :checked="wirelessJoystick" :disabled="!form.joystickSettings.enableJoystick" @change="form.joystickSettings.remoteControlWireless = $event.target.checked" class="form-check-input" type="checkbox" style="width: 30px; height: 30px;" />
                   </div>
                 </div>
 
@@ -276,17 +286,7 @@
                     <label class="form-label text-center form-label-title" style="font-size: 12px; text-align: left; min-width: 90px;">Timeout wireless (s)</label>
                   </div>
                   <div class="text-center d-xl-flex flex-column justify-content-xl-center align-items-xl-center containerOfComponent">
-                    <input v-model.number="form.joystickSettings.wirelessSessionTimeoutS" type="number" min="5" style="width: 80px;" />
-                  </div>
-                </div>
-
-
-                <div class="d-xl-flex flex-row justify-content-xl-center align-items-xl-center ContainAction">
-                  <div class="container containerLabel" style="height: auto; max-height: 25px;">
-                    <label class="form-label text-center form-label-title" style="font-size: 12px; text-align: left; min-width: 90px;">Joystick fisico</label>
-                  </div>
-                  <div class="text-center d-xl-flex flex-column justify-content-xl-center align-items-xl-center containerOfComponent">
-                    <input :checked="physicalJoystick" :disabled="form.joystickSettings.remoteControlWireless" @change="form.joystickSettings.enableJoystick = $event.target.checked" class="form-check-input" type="checkbox" style="width: 30px; height: 30px;" />
+                    <input v-model.number="form.joystickSettings.wirelessSessionTimeoutS" :disabled="!form.joystickSettings.enableJoystick" type="number" min="5" style="width: 80px;" />
                   </div>
                 </div>
 
@@ -383,18 +383,27 @@ const errorMessage = ref('')
 const original = ref(emptySettings()) // valori letti dal dispositivo
 
 // Come usePhysicalJoystick() del firmware: il telecomando wireless disattiva il joystick fisico.
-// enableJoystick non si tocca, così spegnendo il telecomando torna il valore di prima.
 const physicalJoystick = computed(() => {
   const joystick = form.value.joystickSettings
   return !!joystick && joystick.enableJoystick && !joystick.remoteControlWireless
+})
+
+// I firmware precedenti alla lista delle reti WiFi ignorano enableJoystick se il telecomando è attivo.
+const ignoresEnableJoystick = (settings) => !settings.wifiNetworks
+
+// enableJoystick abilita tutto il joystick, anche il telecomando wireless: la scelta del telecomando
+// si conserva, riabilitando il joystick torna quella di prima.
+const wirelessJoystick = computed(() => {
+  const joystick = form.value.joystickSettings
+  return !!joystick && joystick.enableJoystick && joystick.remoteControlWireless
 })
 
 // Impostazioni da cui dipende il telecomando (remote_control_esp32): si avvisa solo se cambiano.
 const remoteWarnings = computed(() => {
   const before = original.value
   const now = form.value
-  const wasWireless = before.joystickSettings?.remoteControlWireless
-  const isWireless = now.joystickSettings?.remoteControlWireless
+  const wasWireless = before.joystickSettings?.enableJoystick && before.joystickSettings.remoteControlWireless
+  const isWireless = wirelessJoystick.value
   if (!wasWireless && !isWireless) return []
   const warnings = []
   if (wasWireless && !isWireless) warnings.push('Il telecomando wireless non potrà più comandare questo dispositivo')
@@ -438,11 +447,23 @@ onBeforeUnmount(() => {
 
 function onSave() {
   const settings = JSON.parse(JSON.stringify(form.value))
+  const joystick = settings.joystickSettings
+  if (joystick) {
+    const before = original.value.joystickSettings
+    // i campi disattivati e lasciati non validi tornano al valore letto
+    const disabled = [...(physicalJoystick.value ? [] : ['pinSwitch', 'pinAnalogX', 'pinAnalogY']), ...(joystick.enableJoystick ? [] : ['wirelessSessionTimeoutS'])]
+    disabled.filter((key) => !Number.isInteger(joystick[key])).forEach((key) => { joystick[key] = before[key] })
+    // per disattivare tutto va spento anche il telecomando
+    if (ignoresEnableJoystick(settings)) joystick.remoteControlWireless = wirelessJoystick.value
+  }
   errorMessage.value = validateSettings(settings) ?? ''
   if (!errorMessage.value) emit('save', esp32Selected, settings)
 }
 
 function show(esp32Model, settings, error = '') {
+  settings = JSON.parse(JSON.stringify(settings))
+  // con quei firmware telecomando attivo = joystick in uso, anche se enableJoystick è spento: si mostra la realtà
+  if (ignoresEnableJoystick(settings) && settings.joystickSettings?.remoteControlWireless) settings.joystickSettings.enableJoystick = true
   // dopo un rifiuto del firmware si riapre con le modifiche: gli originali restano quelli letti
   if (!error) original.value = JSON.parse(JSON.stringify(settings))
   esp32Selected = esp32Model

@@ -247,7 +247,7 @@ void setup(void)
 
   // Task for wireless remote control (only if enabled: the physical joystick is then disabled).
   // Created after setup_communication: ESP-NOW needs the WiFi already started
-  if (s.joystickSettings.remoteControlWireless)
+  if (s.joystickSettings.useWirelessRemote())
   {
     if (mastroServer.isAvaible())
     {

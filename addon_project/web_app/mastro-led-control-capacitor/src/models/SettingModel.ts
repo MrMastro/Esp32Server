@@ -86,7 +86,7 @@ export const validateSettings = (s: SettingsModel): string | null => {
   }
   const badCount = counts.find(([, n]) => !Number.isInteger(n) || n < 1)
   if (badCount) return `${badCount[0]}: inserire un numero maggiore di 0`
-  if (joystick && !(Number.isInteger(joystick.wirelessSessionTimeoutS) && joystick.wirelessSessionTimeoutS >= MIN_WIRELESS_TIMEOUT_S)) {
+  if (joystick?.enableJoystick && !(Number.isInteger(joystick.wirelessSessionTimeoutS) && joystick.wirelessSessionTimeoutS >= MIN_WIRELESS_TIMEOUT_S)) {
     return `Timeout wireless: almeno ${MIN_WIRELESS_TIMEOUT_S} secondi`
   }
   return null

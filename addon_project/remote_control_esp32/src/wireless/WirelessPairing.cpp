@@ -50,7 +50,7 @@ PAIR_RESULT wirelessPair(const EspDevice &device, uint32_t connectTimeoutMs, uin
       error = "deviceName o devicePassword errati (401)";
       break;
     case 403:
-      error = "remoteControlWireless disattivato sul dispositivo (403)";
+      error = "joystick o telecomando wireless disattivato sul dispositivo (403)";
       break;
     case 404:
       error = "il firmware del dispositivo non ha " WIRELESS_PAIR_PATH " (404)";

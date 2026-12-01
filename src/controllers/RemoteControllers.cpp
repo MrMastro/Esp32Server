@@ -20,7 +20,7 @@ static void sendPairResponse(AsyncWebServerRequest *request, int code, const Str
 // POST /api/v1/remote/pair (fase 1 del joystick wireless)
 // Richiesta: { "deviceName", "devicePassword", "remoteMac", "remoteNonce" (32 hex), "protocolVersion" }
 // Risposta 200: { "deviceNonce" (32 hex), "channel", "macAdress", "protocolVersion" }
-// Errori: 400 richiesta non valida, 401 credenziali errate, 403 remoteControlWireless disattivato,
+// Errori: 400 richiesta non valida, 401 credenziali errate, 403 enableJoystick o remoteControlWireless disattivato,
 //         409 versione di protocollo non supportata
 void remotePair(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total)
 {
@@ -34,9 +34,9 @@ void remotePair(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_
     servicesCollector.takeExclusiveExecution();
     SettingsModel settings = ((SettingService *)servicesCollector.getService("SettingService"))->getSettings();
 
-    if (!settings.joystickSettings.remoteControlWireless)
+    if (!settings.joystickSettings.useWirelessRemote())
     {
-        sendPairResponse(request, 403, "remoteControlWireless disattivato su questo dispositivo");
+        sendPairResponse(request, 403, settings.joystickSettings.enableJoystick ? "remoteControlWireless disattivato su questo dispositivo" : "joystick disattivato su questo dispositivo (enableJoystick)");
         servicesCollector.freeExclusiveExecution();
         return;
     }
