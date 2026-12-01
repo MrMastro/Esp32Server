@@ -2,6 +2,10 @@ import FrontEndMessage from '../constants/FrontEndMessageItalian'
 import NoConnectException from '../exceptions/NoConnectException'
 import UnauthorizedErrorException from '../exceptions/UnauthorizedErrorException'
 import { isRemote, type Esp32Model } from '../models/Esp32Model'
+import type { EffectConfig, EffectInfo, EffectsSave, PresetData, Strips } from '../models/PresetModel'
+import type SettingsModel from '../models/SettingModel'
+import LedService from '../services/LedService'
+import PresetService from '../services/PresetService'
 import SettingsService, { devicePasswordOf, isRemoteSettings, rebootTimeoutMs, type DeviceSettings } from '../services/SettingsService'
 import type { EspDevice } from '../models/EspDeviceModel'
 import type { WifiNetwork } from '../models/WifiNetworkModel'
@@ -9,6 +13,11 @@ import type { Credentials } from '../utils/HttpUtils'
 import type { useEsp32Connections } from './Esp32ConnectionController'
 
 type Connections = Pick<ReturnType<typeof useEsp32Connections>, 'run' | 'notify' | 'setOnline' | 'waitReboot'>
+
+export interface EffectsData extends PresetData {
+  settings: SettingsModel
+  effects: EffectInfo[]
+}
 
 interface SettingsUi {
   showLogin(device: Esp32Model, error?: string): void
@@ -20,6 +29,9 @@ interface SettingsUi {
   hideDevices(): Promise<void>
   showWifi(device: Esp32Model, networks: WifiNetwork[], error: string): void
   hideWifi(): Promise<void>
+  // data assente: si riapre con le modifiche in corso
+  showEffects(device: Esp32Model, data: EffectsData | null, error?: string): void
+  hideEffects(): Promise<void>
 }
 
 const describeError = (error: unknown) => {
@@ -38,7 +50,18 @@ export const useDeviceSettings = ({ run, notify, setOnline, waitReboot }: Connec
   const credentialsByMac = new Map<string, Credentials>()
   const settingsByMac = new Map<string, DeviceSettings>() // ultime lette
 
-  const login = async (device: Esp32Model, password: string, target: 'settings' | 'devices' = 'settings') => {
+  // null: firmware senza le API dei preset
+  const getPresets = async (ip: string, credentials: Credentials) => {
+    try {
+      return await PresetService.getPresets(ip, credentials)
+    } catch (error) {
+      if (error instanceof NoConnectException || error instanceof UnauthorizedErrorException) throw error
+      console.error(error)
+      return null
+    }
+  }
+
+  const login = async (device: Esp32Model, password: string, target: 'settings' | 'devices' | 'effects' = 'settings') => {
     const { ip, deviceName, macAdress } = device.infoConnection!
     const credentials = { deviceName, devicePassword: password }
     await ui.hideLogin()
@@ -50,6 +73,12 @@ export const useDeviceSettings = ({ run, notify, setOnline, waitReboot }: Connec
         settingsByMac.set(macAdress, settings)
         setOnline(device, true)
         if (target === 'settings') return () => ui.showSettings(device, settings)
+        if (target === 'effects') {
+          const presets = await getPresets(ip, credentials)
+          if (!presets) return alertDevice(device, false, FrontEndMessage.presetsNotAvailable)
+          const effects = await LedService.getAvailableEffects(ip)
+          return () => ui.showEffects(device, { ...presets, effects, settings: settings as SettingsModel })
+        }
         const devices = isRemoteSettings(settings) ? settings.espDevices : undefined
         if (devices) return () => ui.showDevices(device, devices)
         alertDevice(device, false, FrontEndMessage.devicesNotAvailable)
@@ -72,13 +101,14 @@ export const useDeviceSettings = ({ run, notify, setOnline, waitReboot }: Connec
     build: (credentials: Credentials) => object | Promise<object>,
     reopen: (error: string) => void,
     next?: DeviceSettings, // solo se possono cambiare nome e password
+    send: (ip: string, data: any, credentials: Credentials) => Promise<unknown> = SettingsService.saveSettings,
   ) => {
     const { ip, macAdress } = device.infoConnection!
     const credentials = credentialsByMac.get(macAdress)
     if (!credentials) return ui.showLogin(device, FrontEndMessage.unauthorizedRelogin)
     await run(async () => {
       try {
-        await SettingsService.saveSettings(ip, await build(credentials), credentials)
+        await send(ip, await build(credentials), credentials)
       } catch (error) {
         if (error instanceof UnauthorizedErrorException) return () => ui.showLogin(device, FrontEndMessage.unauthorizedRelogin)
         if (error instanceof NoConnectException) {
@@ -126,8 +156,25 @@ export const useDeviceSettings = ({ run, notify, setOnline, waitReboot }: Connec
     await submit(device, () => ({ espDevices }), (error) => ui.showDevices(device, espDevices, error))
   }
 
+  // Preset ed effetto iniziale di un MastroDevice.
+  const saveEffects = async (device: Esp32Model, data: EffectsSave) => {
+    await ui.hideEffects()
+    await submit(device, () => data, (error) => ui.showEffects(device, null, error), undefined, PresetService.savePresets)
+  }
+
+  // Prova di un effetto, senza finestra di attesa: null se è andata, altrimenti il motivo.
+  const preview = async (device: Esp32Model, config: EffectConfig, strips: Strips, start: boolean) => {
+    try {
+      await PresetService.preview(device.infoConnection!.ip, config, strips, start)
+      return null
+    } catch (error) {
+      console.error(error)
+      return error instanceof NoConnectException ? FrontEndMessage.noConnect : describeError(error)
+    }
+  }
+
   // password già usata con successo da quando l'app è aperta
   const passwordOf = (macAdress: string) => credentialsByMac.get(macAdress)?.devicePassword ?? ''
 
-  return { login, save, saveWifi, saveDevices, passwordOf }
+  return { login, save, saveWifi, saveDevices, saveEffects, preview, passwordOf }
 }

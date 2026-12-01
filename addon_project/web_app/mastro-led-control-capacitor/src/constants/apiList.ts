@@ -6,6 +6,8 @@ const ConstantApiList = (() => {
     const sendStopEffectApi=    "/api/v2/ws2811StopEffect";
     const saveInitialEffectApi= "/api/v1/saveInitialEffect";
     const getAvaibleEffects =   "/api/v1/getAvaibleEffects";
+    const getPresetsApi =       "/api/v1/getPresets";
+    const savePresetsApi =      "/api/v1/savePresets";
     const loginApi =            "/api/v1/login";
     const getInfoEsp32Hello =   "/api/v1/getInfoHello";
     // Millisecondi (nella versione Cordova erano secondi)
@@ -22,6 +24,8 @@ const ConstantApiList = (() => {
         sendStopEffectApi,
         saveInitialEffectApi,
         loginApi,
+        getPresetsApi,
+        savePresetsApi,
         getInfoEsp32Hello,
         getAvaibleEffects,
         timeoutMs,

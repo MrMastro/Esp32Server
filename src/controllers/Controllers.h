@@ -34,6 +34,12 @@ void saveSettings(AsyncWebServerRequest *request);
 void saveSettingsBody(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total);
 void saveInitialSettings(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total);
 
+//PresetController (preset degli effetti ed effetto iniziale)
+// richiedono le credenziali, vedi isAuthorized(); il body si ricompone in savePresetsBody
+void getPresets(AsyncWebServerRequest *request);
+void savePresets(AsyncWebServerRequest *request);
+void savePresetsBody(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total);
+
 //RemoteControllers (joystick wireless)
 void remotePair(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total);
 

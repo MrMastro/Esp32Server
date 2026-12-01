@@ -14,6 +14,8 @@ void initRoutes(MastroServer &srv)
   srv.setCustomApi("/api/v1/getSettings",HTTP_GET, getJsonSettings);
   srv.setCustomApi("/api/v1/login",HTTP_POST, login);
   srv.setCustomApi("/api/v1/saveInitialEffect",HTTP_POST, saveInitialSettings);
+  srv.setCustomApi("/api/v1/getPresets",HTTP_GET, getPresets);
+  srv.setCustomApi("/api/v1/savePresets",HTTP_POST, savePresets, savePresetsBody);
   srv.setCustomApi("/api/v1/getInfoHello",HTTP_GET, getInfoHello);
   srv.setCustomApi("/api/v1/remote/pair",HTTP_POST, remotePair);
 }

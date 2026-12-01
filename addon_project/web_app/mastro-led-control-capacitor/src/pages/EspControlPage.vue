@@ -17,6 +17,7 @@
               @toggle-connection="onToggleConnection"
               @info-click="onOpenLogin"
               @devices-click="onOpenDevices"
+              @effects-click="onOpenEffects"
               @update-status="onUpdateStatus"
               @search="onSearch"
               @advanced-search="onAdvancedSearch"
@@ -51,6 +52,7 @@
       <RemoteSettingsView ref="remoteSettingsViewRef" @save="onSaveSettings" @manage-wifi="onManageWifi" />
       <WifiNetworksView ref="wifiViewRef" @save="saveWifi" @cancel="(device) => settingsViewOf(device).reopen()" />
       <EspDevicesView ref="devicesViewRef" :known-devices="knownDevices" :password-of="passwordOf" @save="saveDevices" />
+      <EffectsView ref="effectsViewRef" :send-preview="preview" @save="saveEffects" />
       <LoginView ref="loginViewRef" @login="onLogin" />
       <WaitView ref="waitViewRef" />
       <AlertMessageView ref="alertViewRef" />
@@ -76,6 +78,7 @@ import MainView from '../views/MainView.vue'
 import SettingsView from '../views/SettingsView.vue'
 import RemoteSettingsView from '../views/RemoteSettingsView.vue'
 import WifiNetworksView from '../views/WifiNetworksView.vue'
+import EffectsView from '../views/EffectsView.vue'
 import EspDevicesView from '../views/EspDevicesView.vue'
 import LoginView from '../views/LoginView.vue'
 import WaitView from '../views/WaitView.vue'
@@ -88,6 +91,7 @@ const settingsViewRef = ref(null);
 const remoteSettingsViewRef = ref(null);
 const wifiViewRef = ref(null);
 const devicesViewRef = ref(null);
+const effectsViewRef = ref(null);
 
 // Ogni ruolo ha la sua finestra: MastroDevice e MastroRemote hanno configurazioni diverse.
 const settingsViewOf = (device) => (isRemote(device) ? remoteSettingsViewRef : settingsViewRef).value;
@@ -104,7 +108,7 @@ const esp32 = useEsp32Connections({
 const { connections, search, advancedSearch, updateStatus, updateStatusInBackground, toggle } = esp32;
 const { effects, updateEffects, startEffect, stopEffect, saveInitialEffect, clearInitialEffect } = useLedCommands(esp32);
 
-const { login, save, saveWifi, saveDevices, passwordOf } = useDeviceSettings(esp32, {
+const { login, save, saveWifi, saveDevices, saveEffects, preview, passwordOf } = useDeviceSettings(esp32, {
   showLogin: (device, error) => loginViewRef.value?.show(device, error),
   hideLogin: async () => { await loginViewRef.value?.hide(); },
   forgetPassword: (macAdress) => loginViewRef.value?.forgetPassword(macAdress),
@@ -113,13 +117,15 @@ const { login, save, saveWifi, saveDevices, passwordOf } = useDeviceSettings(esp
   hideDevices: async () => { await devicesViewRef.value?.hide(); },
   showWifi: (device, networks, error) => wifiViewRef.value?.show(device, networks, { error }),
   hideWifi: async () => { await wifiViewRef.value?.hide(); },
+  showEffects: (device, data, error) => effectsViewRef.value?.show(device, data, error),
+  hideEffects: async () => { await effectsViewRef.value?.hide(); },
   hideSettings: async (device) => { await settingsViewOf(device)?.hide(); },
 });
 
 // MastroDevices noti all'app, da proporre al telecomando
 const knownDevices = computed(() => connections.value.filter((d) => !isRemote(d)));
 
-// L'accesso porta alle impostazioni oppure ai MastroDevices del telecomando.
+// L'accesso porta alle impostazioni, ai MastroDevices del telecomando o agli effetti di un MastroDevice.
 let loginTarget = 'settings';
 const onOpenLogin = (device) => {
   loginTarget = 'settings';
@@ -128,6 +134,10 @@ const onOpenLogin = (device) => {
 const onOpenDevices = (device) => {
   loginTarget = 'devices';
   loginViewRef.value?.show(device, '', 'MastroDevices');
+};
+const onOpenEffects = (device) => {
+  loginTarget = 'effects';
+  loginViewRef.value?.show(device, '', 'Effetti');
 };
 const onLogin = (device, password) => login(device, password, loginTarget);
 // Le reti WiFi hanno la loro finestra, che prende il posto delle impostazioni.

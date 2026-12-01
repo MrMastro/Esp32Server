@@ -4,6 +4,22 @@ Local Server for esp32 projects
 
 To load settings rename .\data\settings\defaultSettings.json into .\data\settings\settings.json and modify
 
+## Preset degli effetti
+
+`/settings/effectPreset.json`: lista di `{ "effect", "deltaT", "triggers": [...], "colors": [{ "r", "g", "b" }] }`, letta all'avvio.
+Un trigger è un testo: una direzione del joystick (`UP`, `CENTER_BUTTON`...), un comando (`K1`-`K18`) o altro, inviato anche
+da seriale o con `sendCommand`. Ogni trigger sta in un solo preset; un preset può averne più di uno, o nessuno.
+
+API usate dall'app, con header `Authorization: Basic base64(deviceName:devicePassword)`:
+
+| API | Contenuto |
+| --- | --- |
+| `GET /api/v1/getPresets` | `{ status, data: { presets, unreadable } }`: il file com'è; `unreadable` se non è una lista JSON |
+| `POST /api/v1/savePresets` | `{ presets, initialEffect, initialDeltaT, initialColors }`: gli ultimi tre insieme, o assenti. Al massimo 16 KB |
+
+Il salvataggio controlla tutto prima di scrivere (400 se anche un solo valore non è valido), lascia i file precedenti in `.bak`,
+poi il dispositivo esce da ESP-NOW e si riavvia dopo 3 s. L'effetto iniziale resta in `settings.json`.
+
 ## Modalità file: memoria flash come unità di rete (WebDAV)
 
 I file della memoria flash (LittleFS: `/settings/settings.json`, i preset, `/www`...) si possono aprire e
