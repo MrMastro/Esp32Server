@@ -93,6 +93,7 @@ const { effects, updateEffects, startEffect, stopEffect, saveInitialEffect, clea
 const { login, save } = useDeviceSettings(esp32, {
   showLogin: (device, error) => loginViewRef.value?.show(device, error),
   hideLogin: async () => { await loginViewRef.value?.hide(); },
+  forgetPassword: (macAdress) => loginViewRef.value?.forgetPassword(macAdress),
   showSettings: (device, settings, error) => settingsViewRef.value?.show(device, settings, error),
   hideSettings: async () => { await settingsViewRef.value?.hide(); },
 });

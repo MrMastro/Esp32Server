@@ -3,6 +3,7 @@ const FrontEndMessage = (() => {
     //titlte of alert for front end
     const titleError = "ERRORE";
     const titleSuccess = "SUCCESSO";
+    const titlePartial = "COMPLETATO IN PARTE";
 
     //Message for front end
     const genericSuccessOperation = "Operazione effettuata con successo";
@@ -27,6 +28,7 @@ const FrontEndMessage = (() => {
     return {
         titleSuccess,
         titleError,
+        titlePartial,
         genericSuccessOperation,
         updateEffectListSuccess,
         saveSettingsSuccess,

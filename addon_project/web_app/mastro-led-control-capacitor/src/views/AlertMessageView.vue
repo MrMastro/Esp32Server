@@ -4,7 +4,7 @@
       <div class="modal-content">
         <div class="modal-header">
           <h4 class="modal-title">{{ title }}</h4>
-          <button class="btn-close" type="button" aria-label="Close" data-bs-dismiss="modal"></button>
+          <button class="btn-close" type="button" aria-label="Chiudi" data-bs-dismiss="modal"></button>
         </div>
         <div class="modal-body">
           <p v-if="message" class="mb-0">{{ message }}</p>
@@ -19,7 +19,7 @@
           </ul>
         </div>
         <div class="modal-footer">
-          <button class="btn btn-light" type="button" data-bs-dismiss="modal">Close</button>
+          <button class="btn btn-light" type="button" data-bs-dismiss="modal">Chiudi</button>
         </div>
       </div>
     </div>

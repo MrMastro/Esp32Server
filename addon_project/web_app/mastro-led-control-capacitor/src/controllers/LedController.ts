@@ -48,7 +48,11 @@ export const useLedCommands = ({ run, notify, getActive, setOnline }: Connection
       )
       results.forEach((r) => setOnline(r.device, !r.offline))
       notify(
-        results.every((r) => r.ok) ? FrontEndMessage.titleSuccess : FrontEndMessage.titleError,
+        results.every((r) => r.ok)
+          ? FrontEndMessage.titleSuccess
+          : results.some((r) => r.ok)
+            ? FrontEndMessage.titlePartial
+            : FrontEndMessage.titleError,
         '',
         results.map((r) => ({ name: nameOf(r.device), ok: r.ok, text: r.text })),
       )

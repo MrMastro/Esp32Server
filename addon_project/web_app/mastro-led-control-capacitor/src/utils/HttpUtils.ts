@@ -4,6 +4,15 @@ import GenericErrorException from '../exceptions/GenericErrorException'
 import NoConnectException from '../exceptions/NoConnectException'
 import UnauthorizedErrorException from '../exceptions/UnauthorizedErrorException'
 
+export interface Credentials {
+  deviceName: string
+  devicePassword: string
+}
+
+// Basic con testo UTF-8 (btoa da solo accetta solo Latin-1).
+const basicAuth = ({ deviceName, devicePassword }: Credentials) =>
+  'Basic ' + btoa(String.fromCharCode(...new TextEncoder().encode(`${deviceName}:${devicePassword}`)))
+
 // Da PC (npm run dev) si passa dal proxy di vite.config.ts, perché gli ESP32 non inviano CORS.
 export const useDevProxy = import.meta.env.DEV && !Capacitor.isNativePlatform()
 
@@ -28,13 +37,14 @@ const request = async (
   data: unknown,
   timeoutMs: number,
   connectTimeoutMs = timeoutMs,
+  credentials?: Credentials,
 ): Promise<HttpResponse> => {
   let response: HttpResponse
   try {
     response = await CapacitorHttp.request({
       method,
       url: `${useDevProxy ? '/__esp32/' : 'http://'}${host}${path}${query ? `?${query}` : ''}`,
-      headers: { Accept: 'application/json', ...(useDevProxy && {
+      headers: { Accept: 'application/json', ...(credentials && { Authorization: basicAuth(credentials) }), ...(useDevProxy && {
         'X-Esp32-Proxy': '1',
         // sul web CapacitorHttp ignora i timeout: li applica il proxy
         'X-Esp32-Timeout': `${timeoutMs}`,
@@ -54,6 +64,11 @@ const request = async (
 }
 
 const HttpUtils = {
+  // API protette: le credenziali viaggiano in ogni richiesta
+  getAuthorized: (host: string, path: string, credentials: Credentials) =>
+    request('GET', host, path, '', undefined, ConstantApiList.timeoutMs, undefined, credentials),
+  postAuthorized: (host: string, path: string, data: unknown, credentials: Credentials) =>
+    request('POST', host, path, '', data, ConstantApiList.timeoutMs, undefined, credentials),
   getCustom: (host: string, path: string, query = '', timeoutMs = ConstantApiList.timeoutMs, connectTimeoutMs = timeoutMs) =>
     request('GET', host, path, query, undefined, timeoutMs, connectTimeoutMs),
   postCustom: (host: string, path: string, query: string, data: unknown, timeoutMs = ConstantApiList.timeoutMs) =>

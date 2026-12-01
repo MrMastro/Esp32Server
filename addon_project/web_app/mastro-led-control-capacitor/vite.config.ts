@@ -36,9 +36,9 @@ const esp32Proxy = (): Plugin => ({
         res.writeHead(400).end()
         return
       }
-      const { accept, 'content-type': type, 'content-length': length } = req.headers
+      const { accept, authorization, 'content-type': type, 'content-length': length } = req.headers
       const headers = Object.fromEntries(
-        Object.entries({ accept, 'content-type': type, 'content-length': length }).filter(([, v]) => v),
+        Object.entries({ accept, authorization, 'content-type': type, 'content-length': length }).filter(([, v]) => v),
       )
       const upstream = http.request(
         { host: ip, port: port || 80, path: path || '/', method: req.method, headers },

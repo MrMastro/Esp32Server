@@ -4,6 +4,7 @@ import UnauthorizedErrorException from '../exceptions/UnauthorizedErrorException
 import type { Esp32Model } from '../models/Esp32Model'
 import type SettingsModel from '../models/SettingModel'
 import SettingsService from '../services/SettingsService'
+import type { Credentials } from '../utils/HttpUtils'
 import type { useEsp32Connections } from './Esp32ConnectionController'
 
 type Connections = Pick<ReturnType<typeof useEsp32Connections>, 'run' | 'notify' | 'setOnline' | 'waitReboot'>
@@ -11,6 +12,7 @@ type Connections = Pick<ReturnType<typeof useEsp32Connections>, 'run' | 'notify'
 interface SettingsUi {
   showLogin(device: Esp32Model, error?: string): void
   hideLogin(): Promise<void>
+  forgetPassword(macAdress: string): void
   showSettings(device: Esp32Model, settings: SettingsModel, error?: string): void
   hideSettings(): Promise<void>
 }
@@ -27,13 +29,18 @@ export const useDeviceSettings = ({ run, notify, setOnline, waitReboot }: Connec
       { name: device.infoConnection?.deviceName ?? '', ok, text },
     ])
 
+  // Solo in memoria, per dispositivo (MAC): servono a ogni richiesta protetta.
+  const credentialsByMac = new Map<string, Credentials>()
+
   const login = async (device: Esp32Model, password: string) => {
-    const { ip, deviceName } = device.infoConnection!
+    const { ip, deviceName, macAdress } = device.infoConnection!
+    const credentials = { deviceName, devicePassword: password }
     await ui.hideLogin()
     await run(async () => {
       try {
-        await SettingsService.login(ip, deviceName, password)
-        const settings = await SettingsService.getSettings(ip)
+        await SettingsService.login(ip, credentials)
+        const settings = await SettingsService.getSettings(ip, credentials)
+        credentialsByMac.set(macAdress, credentials)
         setOnline(device, true)
         return () => ui.showSettings(device, settings)
       } catch (error) {
@@ -50,10 +57,13 @@ export const useDeviceSettings = ({ run, notify, setOnline, waitReboot }: Connec
   }
 
   const save = async (device: Esp32Model, settings: SettingsModel) => {
+    const { ip, macAdress } = device.infoConnection!
+    const credentials = credentialsByMac.get(macAdress)
     await ui.hideSettings()
+    if (!credentials) return ui.showLogin(device, FrontEndMessage.unauthorizedRelogin)
     await run(async () => {
       try {
-        await SettingsService.saveSettings(device.infoConnection!.ip, settings)
+        await SettingsService.saveSettings(ip, settings, credentials)
       } catch (error) {
         if (error instanceof UnauthorizedErrorException) return () => ui.showLogin(device, FrontEndMessage.unauthorizedRelogin)
         if (error instanceof NoConnectException) {
@@ -64,6 +74,9 @@ export const useDeviceSettings = ({ run, notify, setOnline, waitReboot }: Connec
         // rifiutate dal firmware: si riapre la finestra senza perdere le modifiche
         return () => ui.showSettings(device, settings, describeError(error))
       }
+      // nome o password potrebbero essere cambiati
+      credentialsByMac.delete(macAdress)
+      if (settings.devicePassword !== credentials.devicePassword) ui.forgetPassword(macAdress)
       const online = await waitReboot(device)
       alertDevice(device, true, online ? FrontEndMessage.settingsSavedOnline : FrontEndMessage.settingsSavedOffline)
     })

@@ -3,7 +3,7 @@
     <div class="modal-dialog" role="document">
       <div class="modal-content">
         <div class="modal-header d-flex flex-column justify-content-xl-center align-items-xl-center" style="text-align: center; display: flex; position: relative;">
-          <button class="btn-close" type="button" aria-label="Close" data-bs-dismiss="modal"></button>
+          <button class="btn-close" type="button" aria-label="Chiudi" data-bs-dismiss="modal"></button>
           <h1 class="modal-title d-flex d-xl-flex justify-content-xl-center align-items-xl-center">Impostazioni</h1>
         </div>
 
@@ -396,3 +396,85 @@ function hide() {
 
 defineExpose({ show, hide })
 </script>
+
+<style scoped>
+.modal-body .card {
+  padding: 12px;
+}
+.modal-body .card-body {
+  padding: 8px 0;
+}
+.modal-body h2 {
+  margin-bottom: 0;
+  font-size: 1.3rem;
+}
+.modal-body h4 {
+  margin: 12px 0 8px;
+  font-size: 1.05rem;
+  opacity: 0.85;
+}
+/* etichetta a sinistra e campo a destra: il CSS globale centra tutto e fissa le altezze */
+.modal-body .ContainAction {
+  display: grid !important;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  margin: 0 !important;
+  padding: 6px 0;
+}
+.modal-body .containerLabel {
+  width: auto;
+  max-height: none !important;
+  margin: 0;
+  padding: 0;
+  text-align: left !important;
+}
+.modal-body .containerLabel {
+  display: block !important;
+}
+.modal-body .containerLabel > label {
+  display: block;
+  width: 100%;
+  min-width: 0 !important;
+  min-height: 0;
+  margin: 0;
+  font-size: 13px !important;
+  text-align: left !important;
+}
+.modal-body .containerOfComponent {
+  width: auto !important;
+  height: auto !important;
+  margin: 0;
+  padding: 0;
+}
+/* casella, pin e quantità di ogni striscia affiancati, con la didascalia sotto */
+.modal-body .containerOfComponent {
+  display: flex !important;
+  justify-content: flex-start !important;
+  align-items: center !important;
+  text-align: left !important;
+}
+.modal-body .containerOfComponent > div {
+  width: auto !important;
+  height: auto !important;
+  margin: 0 !important;
+  flex: 1;
+}
+.modal-body .containerOfComponent .form-label {
+  min-width: 0 !important;
+  min-height: 0;
+  margin: 2px 0 0;
+  font-size: 12px;
+}
+.modal-body .containerOfComponent input[type='checkbox'] {
+  width: 26px !important;
+  height: 26px !important;
+  margin: 0;
+}
+.modal-body .containerOfComponent input[type='text'],
+.modal-body .containerOfComponent input[type='password'],
+.modal-body .containerOfComponent select {
+  width: 100% !important;
+}
+</style>

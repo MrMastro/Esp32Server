@@ -3,14 +3,14 @@
     <div class="modal-dialog" role="document">
       <div class="modal-content">
         <div class="modal-header">
-          <h1 class="modal-title d-flex justify-content-center align-items-center">Info</h1>
-          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          <h1 class="modal-title fs-4">Accesso al dispositivo</h1>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Chiudi"></button>
         </div>
 
         <div class="modal-body">
           <form
             ref="formRef"
-            class="p-4 py-5 formLoginForUpdate"
+            class="p-2 formLoginForUpdate"
             novalidate
             :class="{ 'was-validated': wasValidated }"
             @submit.prevent="onSubmit"
@@ -47,7 +47,7 @@
         </div>
 
         <div class="modal-footer">
-          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Chiudi</button>
         </div>
       </div>
     </div>
@@ -132,5 +132,20 @@ function hide() {
   return new Promise((resolve) => setTimeout(resolve, 350))
 }
 
-defineExpose({ show, hide })
+function forgetPassword(macAdress) {
+  delete passwordsByMac[macAdress]
+}
+
+defineExpose({ show, hide, forgetPassword })
 </script>
+
+<style scoped>
+/* il CSS globale centra il testo di ogni div */
+.formLoginForUpdate .mb-3 {
+  text-align: left !important;
+}
+.formLoginForUpdate .form-label {
+  min-height: 0;
+  margin-bottom: 4px;
+}
+</style>
