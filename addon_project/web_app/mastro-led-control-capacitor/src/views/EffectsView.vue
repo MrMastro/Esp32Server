@@ -38,6 +38,9 @@
               </div>
               <EffectEditor :config="initial" :effects="effects" :strips="strips" allow-none :playing="playing === 'initial'" :busy="sending"
                 @preview="(start) => preview(initial, 'initial', start)" />
+              <button v-if="initial.effect !== NO_EFFECT" type="button" class="ghost danger removeInitial" @click="initial.effect = NO_EFFECT">
+                <svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></svg>Rimuovi effetto iniziale
+              </button>
             </div>
           </section>
 
@@ -706,6 +709,12 @@ h2 svg {
 .ghost svg {
   width: 18px;
   height: 18px;
+}
+.removeInitial {
+  justify-content: center;
+  width: 100%;
+  height: 44px;
+  margin-top: 10px;
 }
 .ghost.danger {
   border-color: #6b3240;
