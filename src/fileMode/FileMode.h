@@ -2,6 +2,7 @@
 #define FILE_MODE_H
 
 #include <Arduino.h>
+#include <models/settingModel/WifiNetworks.h>
 
 // Modalità file: la memoria flash (LittleFS: /settings/settings.json, preset, /www ...) diventa
 // un'unità di rete WebDAV per Esplora risorse di Windows, così i file si modificano senza
@@ -20,7 +21,7 @@ void fileModeRequest();
 bool fileModeConsumeRequest();
 
 // Avvia la modalità file: WiFi (come communicationMode, ripiego in AP), LittleFS, mDNS, WebDAV + task.
-void fileModeRun(const String &communicationMode, const String &ssidWIFI, const String &passwordWIFI,
+void fileModeRun(const String &communicationMode, const WifiNetworkList &wifiNetworks,
                  const String &ssidAP, const String &passwordAP, const String &deviceName);
 
 bool fileModeActive();

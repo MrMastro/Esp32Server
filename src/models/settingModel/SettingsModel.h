@@ -7,6 +7,7 @@
 #include <models/LedSettingsModel/LedSettingsModel.h>
 #include <models/LedEffectRequest/LedColorRequest.h>
 #include <models/JoystickSettingsModel/JoystickSettingsModel.h>
+#include "WifiNetworks.h"
 
 class SettingsModel
 {
@@ -22,8 +23,8 @@ public:
         this->initialColors = other.initialColors;
         this->ssidAP = other.ssidAP;
         this->passwordAP = other.passwordAP;
-        this->ssidWIFI = other.ssidWIFI;
-        this->passwordWIFI = other.passwordWIFI;
+        this->wifiNetworks = other.wifiNetworks;
+        this->wifiNetworksError = other.wifiNetworksError;
         this->ledSettings = other.ledSettings;
         this->joystickSettings = other.joystickSettings;
         this->otaUpload = other.otaUpload;
@@ -38,8 +39,8 @@ public:
     std::vector<LedColorRequest> initialColors;
     String ssidAP;
     String passwordAP;
-    String ssidWIFI;
-    String passwordWIFI;
+    WifiNetworkList wifiNetworks; // in ordine di priorita'
+    String wifiNetworksError;     // errore nella lista letta da fromJson (per validateSettings), non salvato
     LedSettingsModel ledSettings;
     JoystickSettingsModel joystickSettings;
     // true: abilita l'upload del firmware via WiFi (ArduinoOTA). Funziona solo nel firmware
@@ -68,8 +69,7 @@ public:
 
         doc["ssidAP"] = ssidAP;
         doc["passwordAP"] = passwordAP;
-        doc["ssidWIFI"] = ssidWIFI;
-        doc["passwordWIFI"] = passwordWIFI;
+        wifiNetworksToJson(wifiNetworks, doc["wifiNetworks"].to<JsonArray>());
         doc["ota_upload"] = otaUpload;
 
         JsonObject ledSettingsJson = doc["ledSettings"].to<JsonObject>();
@@ -116,8 +116,12 @@ public:
 
         ssidAP = doc["ssidAP"].as<String>();
         passwordAP = doc["passwordAP"].as<String>();
-        ssidWIFI = doc["ssidWIFI"].as<String>();
-        passwordWIFI = doc["passwordWIFI"].as<String>();
+        wifiNetworks.clear();
+        bool found = wifiNetworksFromJson(doc.as<JsonVariantConst>(), wifiNetworks);
+        if (!doc["wifiNetworks"].isNull())
+            wifiNetworksError = wifiNetworksValidate(doc["wifiNetworks"]);
+        else
+            wifiNetworksError = found ? "" : "wifiNetworks mancante";
         otaUpload = doc["ota_upload"] | false; // assente nei vecchi file -> false
 
         if (!ledSettings.fromJson(doc["ledSettings"].as<String>()))
@@ -152,8 +156,10 @@ public:
 
         defaultSettings.ssidAP = "ESP32_AP";
         defaultSettings.passwordAP = "ap_password";
-        defaultSettings.ssidWIFI = "Home_Network";
-        defaultSettings.passwordWIFI = "wifi_password";
+        WifiNetwork network;
+        network.ssid = "Home_Network";
+        network.password = "wifi_password";
+        defaultSettings.wifiNetworks.push_back(network);
         defaultSettings.ledSettings = LedSettingsModel::getDefault();
         defaultSettings.otaUpload = false;
 

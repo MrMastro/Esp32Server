@@ -47,7 +47,7 @@ MastroServer::MastroServer()
 // mode:
 // Ap= access point
 // WIFI = wirless connect to your wifi
-MastroServer::MastroServer(AsyncWebServer *webServer, String mode, String ssid, String passwordWiFi, String ssidAP, String passwordAP, String deviceName, String devicePassword, boolean debugMode, int ledPin)
+MastroServer::MastroServer(AsyncWebServer *webServer, String mode, const WifiNetworkList &wifiNetworks, String ssidAP, String passwordAP, String deviceName, String devicePassword, boolean debugMode, int ledPin)
 {
     MastroServer();
     pointWebServer = webServer;
@@ -74,12 +74,18 @@ MastroServer::MastroServer(AsyncWebServer *webServer, String mode, String ssid, 
 
     if (mode != "AP")
     {
-        boolean successWifi = initWIFI(ssid, passwordWiFi);
+        boolean successWifi = initWIFI(wifiNetworks);
         if (!successWifi)
         {
             logInfo("\n");
-            logInfoln("10 Seconds have elapsed, time out. Connecting in Access point mode");
+            logInfoln("No WiFi network available. Connecting in Access point mode");
             initAP(ssidAP, passwordAP);
+            // in AP resta il tentativo sulla rete principale: se torna, il dispositivo e' raggiungibile anche da li'
+            if (!wifiNetworks.empty())
+            {
+                const WifiNetwork &first = wifiNetworks.front();
+                WiFi.begin(first.ssid.c_str(), first.password.length() > 0 ? first.password.c_str() : nullptr);
+            }
         }
     }
     else
@@ -101,28 +107,28 @@ MastroServer::MastroServer(AsyncWebServer *webServer, String mode, String ssid, 
     serverActive = true;
 }
 
-boolean MastroServer::initWIFI(String &ssid, String &passwordWiFi)
+boolean MastroServer::initWIFI(const WifiNetworkList &wifiNetworks)
 {
     logInfoln("init WIFI mode");
-    logInfoln("Try to connected to ");
-    logInfoln(ssid);
 
+    WiFi.persistent(false); // piu' reti: senza, ogni tentativo riscriverebbe la flash
     WiFi.mode(WIFI_STA);
     wifiCommunicationMode = "WIFI_STA";
-    WiFi.begin(ssid, passwordWiFi);
 
-    // Wait for connection
-    for (int i = 0; (WiFi.status() != WL_CONNECTED); i++)
-    {
-        delay(WAITING_CONNECTION_TIME_MS);
-        logInfo(".");
-        activeIndicatorLed(true, true);
-        if (i == 10)
+    int connected = wifiNetworksConnect(
+        wifiNetworks,
+        [&](size_t i)
+        { logInfoln("Try to connected to " + wifiNetworks[i].ssid + " (priority " + String(wifiNetworks[i].priority) + ")"); },
+        [&]()
         {
-            // Fail
-            return false;
-        }
+            logInfo(".");
+            activeIndicatorLed(true, true);
+        });
+    if (connected < 0)
+    {
+        return false;
     }
+    logInfoln("Connected to " + wifiNetworks[connected].ssid);
 
     // Success
     logInfoln("IP address: ");

@@ -106,7 +106,7 @@ export const useEsp32Connections = (ui: ControllerUi) => {
     service.setDeviceState(device, online ? ConnectionInfo.ONLINE : ConnectionInfo.OFFLINE)
 
   // Attende il riavvio del dispositivo e ne aggiorna i dati (nome compreso): false se non torna online.
-  const waitReboot = (device: Esp32Model) => service.waitReboot(device)
+  const waitReboot = (device: Esp32Model, maxMs?: number) => service.waitReboot(device, maxMs)
 
   return { connections, search, advancedSearch, updateStatus, updateStatusInBackground, toggle, run, notify, getActive, setOnline, waitReboot }
 }

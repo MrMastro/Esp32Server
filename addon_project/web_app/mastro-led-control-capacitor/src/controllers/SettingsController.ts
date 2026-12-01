@@ -2,7 +2,7 @@ import FrontEndMessage from '../constants/FrontEndMessageItalian'
 import NoConnectException from '../exceptions/NoConnectException'
 import UnauthorizedErrorException from '../exceptions/UnauthorizedErrorException'
 import { isRemote, type Esp32Model } from '../models/Esp32Model'
-import SettingsService, { devicePasswordOf, type DeviceSettings } from '../services/SettingsService'
+import SettingsService, { devicePasswordOf, rebootTimeoutMs, type DeviceSettings } from '../services/SettingsService'
 import type { Credentials } from '../utils/HttpUtils'
 import type { useEsp32Connections } from './Esp32ConnectionController'
 
@@ -76,7 +76,7 @@ export const useDeviceSettings = ({ run, notify, setOnline, waitReboot }: Connec
       // nome o password potrebbero essere cambiati
       credentialsByMac.delete(macAdress)
       if (devicePasswordOf(settings) !== credentials.devicePassword) ui.forgetPassword(macAdress)
-      const online = await waitReboot(device)
+      const online = await waitReboot(device, rebootTimeoutMs(settings))
       alertDevice(device, true, online ? FrontEndMessage.settingsSavedOnline : FrontEndMessage.settingsSavedOffline)
     })
   }

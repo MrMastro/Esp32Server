@@ -8,6 +8,7 @@
 #include <LittleFS.h>
 #include "utils/SerialSimple.h"
 #include "constants/Constants.h"
+#include "models/settingModel/WifiNetworks.h"
 
 
 
@@ -15,7 +16,7 @@ class MastroServer
 {
 public:
     MastroServer();
-    MastroServer(AsyncWebServer* webServer, String mode, String ssid, String passwordWiFi, String ssidAP, String passwordAP, String deviceName, String devicePassword, boolean debug, int ledPin = -1); // Costruttore
+    MastroServer(AsyncWebServer* webServer, String mode, const WifiNetworkList &wifiNetworks, String ssidAP, String passwordAP, String deviceName, String devicePassword, boolean debug, int ledPin = -1); // Costruttore
     // Avvia ArduinoOTA: chiamato solo se "ota_upload": true in settings.json
     void initOta(String deviceName, String devicePassword);
     void handleOta();
@@ -45,7 +46,7 @@ private:
     boolean debug;
     void setRoutes();
     String splitIpHost(String ip);
-    boolean initWIFI(String &ssid, String &passwordWiFi);
+    boolean initWIFI(const WifiNetworkList &wifiNetworks);
     void initAP(String ssid, String password);
     void initLittleFs();
     bool activeIndicatorLed(bool active, bool toggle);

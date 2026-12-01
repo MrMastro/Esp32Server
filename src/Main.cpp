@@ -73,7 +73,7 @@ void setup_communication(SettingsModel sm)
 
   case COMMUNICATION_MODE::AP_MODE:
     serialService.logInfoln("Communication mode is AP, init AP web Server", "MAIN");
-    mastroServer = MastroServer(&webServer, "AP", sm.ssidWIFI, sm.passwordWIFI, sm.ssidAP, sm.passwordAP, sm.deviceName, sm.devicePassword, sm.debug, ledPin);
+    mastroServer = MastroServer(&webServer, "AP", sm.wifiNetworks, sm.ssidAP, sm.passwordAP, sm.deviceName, sm.devicePassword, sm.debug, ledPin);
     AP_MODE_PAUSE_LED = true;
     initRoutes(mastroServer);
     infoWebServer();
@@ -81,7 +81,7 @@ void setup_communication(SettingsModel sm)
 
   case COMMUNICATION_MODE::WIFI_MODE:
     serialService.logInfoln("Communication mode is WIFI, init WIFI web Server", "MAIN");
-    mastroServer = MastroServer(&webServer, "WIFI", sm.ssidWIFI, sm.passwordWIFI, sm.ssidAP, sm.passwordAP, sm.deviceName, sm.devicePassword, sm.debug, ledPin);
+    mastroServer = MastroServer(&webServer, "WIFI", sm.wifiNetworks, sm.ssidAP, sm.passwordAP, sm.deviceName, sm.devicePassword, sm.debug, ledPin);
     initRoutes(mastroServer);
     infoWebServer();
     break;
@@ -90,7 +90,7 @@ void setup_communication(SettingsModel sm)
 #ifdef EXCLUDE_BLUETOOTH
     // Bluetooth excluded from this build (build flag EXCLUDE_BLUETOOTH): fall back to AP mode
     serialService.logWarning("Communication mode is BLUETOOTH but Bluetooth is excluded from this firmware (EXCLUDE_BLUETOOTH): falling back to AP mode", "MAIN", "setup_communication");
-    mastroServer = MastroServer(&webServer, "AP", sm.ssidWIFI, sm.passwordWIFI, sm.ssidAP, sm.passwordAP, sm.deviceName, sm.devicePassword, sm.debug, ledPin);
+    mastroServer = MastroServer(&webServer, "AP", sm.wifiNetworks, sm.ssidAP, sm.passwordAP, sm.deviceName, sm.devicePassword, sm.debug, ledPin);
     AP_MODE_PAUSE_LED = true;
     initRoutes(mastroServer);
     infoWebServer();
@@ -110,7 +110,7 @@ void setup_communication(SettingsModel sm)
   case COMMUNICATION_MODE::HYBRID_BLUETOOTH_AP:
     serialService.logWarning("Communication mode is HYBRID_BLUETOOTH_AP, this communication is yet as WIP", "MAIN", "setup_communication");
     delay(1000);
-    mastroServer = MastroServer(&webServer, "AP", sm.ssidWIFI, sm.passwordWIFI, sm.ssidAP, sm.passwordAP, sm.deviceName, sm.devicePassword, sm.debug, ledPin);
+    mastroServer = MastroServer(&webServer, "AP", sm.wifiNetworks, sm.ssidAP, sm.passwordAP, sm.deviceName, sm.devicePassword, sm.debug, ledPin);
     initRoutes(mastroServer);
     infoWebServer();
     defaultMode = true;
@@ -119,7 +119,7 @@ void setup_communication(SettingsModel sm)
   case COMMUNICATION_MODE::HYBRID_BLUETOOTH_WIFI:
     serialService.logWarning("Communication mode is HYBRID_BLUETOOTH_WIFI, this communication is yet as WIP", "MAIN", "setup_communication");
     delay(1000);
-    mastroServer = MastroServer(&webServer, "WIFI", sm.ssidWIFI, sm.passwordWIFI, sm.ssidAP, sm.passwordAP, sm.deviceName, sm.devicePassword, sm.debug, ledPin);
+    mastroServer = MastroServer(&webServer, "WIFI", sm.wifiNetworks, sm.ssidAP, sm.passwordAP, sm.deviceName, sm.devicePassword, sm.debug, ledPin);
     initRoutes(mastroServer);
     infoWebServer();
     defaultMode = true;
@@ -135,7 +135,7 @@ void setup_communication(SettingsModel sm)
     if (unknonwMode)
     {
       serialService.logWarning("the mode passing is unknown. Loading ap mode as default", "MAIN", "setup_communication");
-      mastroServer = MastroServer(&webServer, "AP", sm.ssidWIFI, sm.passwordWIFI, sm.ssidAP, sm.passwordAP, sm.deviceName, sm.devicePassword, sm.debug, ledPin);
+      mastroServer = MastroServer(&webServer, "AP", sm.wifiNetworks, sm.ssidAP, sm.passwordAP, sm.deviceName, sm.devicePassword, sm.debug, ledPin);
       initRoutes(mastroServer);
       infoWebServer();
     }
@@ -208,7 +208,7 @@ void initServices(HardwareSerial *serialPointer)
 // Il LED di stato resta acceso fisso per riconoscerla senza seriale.
 static void runFileMode()
 {
-  fileModeRun(s.communicationMode, s.ssidWIFI, s.passwordWIFI, s.ssidAP, s.passwordAP, s.deviceName);
+  fileModeRun(s.communicationMode, s.wifiNetworks, s.ssidAP, s.passwordAP, s.deviceName);
   pinMode(ledPin, OUTPUT);
   digitalWrite(ledPin, HIGH);
   xTaskCreate(serialCableTask, "SerialCableTaskExecution", STACK_SIZE_SERIAL, NULL, PRIORITY_SERIAL, NULL);

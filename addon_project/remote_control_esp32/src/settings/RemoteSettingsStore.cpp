@@ -268,6 +268,12 @@ bool remoteSettingsSave(const SettingsModel &current, JsonDocument &request, int
         changed[i] = true;
       target[key] = kv.value();
       files[i][key] = kv.value(); // i campi extra del file restano
+      if (strcmp(key, "wifiNetworks") == 0)
+      {
+        // sostituiti dalla lista
+        files[i].remove("ssidWIFI");
+        files[i].remove("passwordWIFI");
+      }
     }
   }
 

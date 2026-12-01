@@ -1,6 +1,6 @@
 #include "Controllers.h"
 
-static const size_t SETTINGS_MAX_BODY = 4096;
+static const size_t SETTINGS_MAX_BODY = 6144;
 
 // Il body puo' arrivare a pezzi: si ricompone in request->_tempObject (liberato con free() dalla libreria
 // alla fine della richiesta). Senza credenziali non si conserva nulla.

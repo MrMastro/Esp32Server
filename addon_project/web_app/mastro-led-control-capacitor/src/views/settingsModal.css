@@ -113,3 +113,9 @@ select option:disabled {
     width: 44px !important;
   }
 }
+.modal-body .wifiBox {
+  padding: 4px 0 8px;
+}
+.modal-body .wifiButton {
+  width: 100%;
+}

@@ -16,8 +16,9 @@ void test_settings_model_creation_from_default(void) {
     TEST_ASSERT_EQUAL_STRING("NO_EFFECT", settings.initialEffect.c_str());
     TEST_ASSERT_EQUAL_STRING("ESP32_AP", settings.ssidAP.c_str());
     TEST_ASSERT_EQUAL_STRING("ap_password", settings.passwordAP.c_str());
-    TEST_ASSERT_EQUAL_STRING("Home_Network", settings.ssidWIFI.c_str());
-    TEST_ASSERT_EQUAL_STRING("wifi_password", settings.passwordWIFI.c_str());
+    TEST_ASSERT_EQUAL(1, settings.wifiNetworks.size());
+    TEST_ASSERT_EQUAL_STRING("Home_Network", settings.wifiNetworks[0].ssid.c_str());
+    TEST_ASSERT_EQUAL_STRING("wifi_password", settings.wifiNetworks[0].password.c_str());
     TEST_ASSERT_EQUAL(100, settings.initialDeltaT);
     // TEST_ASSERT_EQUAL(0, settings.initialColors.initialR);
     // TEST_ASSERT_EQUAL(0, settings.initialColors.initialG);

@@ -4,6 +4,7 @@
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include "CommandTransportMode.h"
+#include "WifiNetworks.h"
 
 // Impostazioni generali, lette da /config/main_settings.json sulla microSD.
 // Stessi nomi dei campi di SettingsModel del progetto principale (solo quelli utili al telecomando),
@@ -18,8 +19,7 @@ public:
   bool debug;
   String ssidAP;
   String passwordAP; // almeno 8 caratteri, altrimenti l'AP non parte
-  String ssidWIFI;
-  String passwordWIFI;
+  WifiNetworkList wifiNetworks; // reti conosciute, in ordine di priorita' (vedi WifiNetworks.h)
   bool otaUpload; // JSON: "ota_upload". true = OTA via WiFi (upload da PlatformIO) attivo
   // Come le direzioni arrivano ai dispositivi (vedi CommandTransportMode.h):
   //   "ESP_NOW"  = collegamento continuo ESP-NOW (accoppiamento, heartbeat, sessioni);

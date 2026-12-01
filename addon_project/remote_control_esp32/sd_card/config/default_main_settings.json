@@ -6,8 +6,9 @@
   "debug": true,
   "ssidAP": "ESP32_Remote_AP",
   "passwordAP": "ap_password",
-  "ssidWIFI": "Home_Network",
-  "passwordWIFI": "wifi_password",
+  "wifiNetworks": [
+    { "ssid": "Home_Network", "password": "wifi_password", "priority": 1 }
+  ],
   "ota_upload": false,
   "commandTransportMode": "ESP_NOW"
 }

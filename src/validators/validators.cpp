@@ -94,10 +94,10 @@ String validateSettings(const SettingsModel &s)
     return "Error: SSID and password for AP mode cannot be empty.";
   }
 
-  // Verifica che le credenziali della rete WIFI non siano vuote
-  if (s.ssidWIFI.isEmpty() || s.passwordWIFI.isEmpty())
+  // Verifica la lista delle reti WIFI (puo' essere vuota: in WIFI_MODE si passa subito in AP)
+  if (!s.wifiNetworksError.isEmpty())
   {
-    return "Error: SSID and password for WIFI mode cannot be empty.";
+    return "Error: " + s.wifiNetworksError;
   }
 
   // Se tutte le validazioni sono superate, restituisce una stringa vuota

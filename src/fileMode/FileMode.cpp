@@ -9,7 +9,6 @@
 
 static const char *NVS_NAMESPACE = "filemode";
 static const char *KEY_REQUESTED = "requested";
-static const uint32_t WIFI_CONNECT_TIMEOUT_MS = 10000;
 
 static bool active = false;
 static String ip = "";
@@ -71,20 +70,17 @@ static String mdnsHostnameFromDeviceName(const String &deviceName)
   return name.length() > 0 ? name : String("esp32server");
 }
 
-static bool connectStation(const String &ssid, const String &password)
+static bool connectStation(const WifiNetworkList &networks)
 {
+  WiFi.persistent(false);
   WiFi.mode(WIFI_STA);
-  WiFi.begin(ssid.c_str(), password.c_str());
-  uint32_t start = millis();
-  while (WiFi.status() != WL_CONNECTED)
+  int connected = wifiNetworksConnect(
+      networks, [&](size_t i) { Serial.println("[FileMode] connessione a: " + networks[i].ssid); },
+      []() { Serial.print("."); });
+  if (connected < 0)
   {
-    if (millis() - start >= WIFI_CONNECT_TIMEOUT_MS)
-    {
-      WiFi.disconnect(true);
-      return false;
-    }
-    delay(250);
-    Serial.print(".");
+    WiFi.disconnect(true);
+    return false;
   }
   Serial.println();
   ip = WiFi.localIP().toString();
@@ -107,7 +103,7 @@ static void webDavTask(void *pvParameters)
   }
 }
 
-void fileModeRun(const String &communicationMode, const String &ssidWIFI, const String &passwordWIFI,
+void fileModeRun(const String &communicationMode, const WifiNetworkList &wifiNetworks,
                  const String &ssidAP, const String &passwordAP, const String &deviceName)
 {
   active = true;
@@ -117,8 +113,7 @@ void fileModeRun(const String &communicationMode, const String &ssidWIFI, const 
   bool connected = false;
   if (communicationMode == "WIFI_MODE")
   {
-    Serial.println("[FileMode] connessione a: " + ssidWIFI);
-    connected = connectStation(ssidWIFI, passwordWIFI);
+    connected = connectStation(wifiNetworks);
     if (!connected)
       Serial.println("[FileMode] WiFi non raggiungibile: ripiego in AP");
   }

@@ -8,7 +8,7 @@
 enum class COMMUNICATION_MODE
 {
   AP_MODE,   // la scheda crea il proprio access point (ssidAP / passwordAP)
-  WIFI_MODE, // si collega alla rete (ssidWIFI / passwordWIFI); se fallisce ripiega su AP_MODE
+  WIFI_MODE, // si collega alla prima rete disponibile di wifiNetworks; se nessuna risponde ripiega su AP_MODE
   UNKNOWN_MODE
 };
 

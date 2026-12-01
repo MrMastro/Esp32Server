@@ -14,8 +14,10 @@ SettingsModel SettingsModel::getDefault()
 
   defaultSettings.ssidAP = "ESP32_AP";
   defaultSettings.passwordAP = "ap_password";
-  defaultSettings.ssidWIFI = "Home_Network";
-  defaultSettings.passwordWIFI = "wifi_password";
+  WifiNetwork network;
+  network.ssid = "Home_Network";
+  network.password = "wifi_password";
+  defaultSettings.wifiNetworks.push_back(network);
   defaultSettings.otaUpload = false;
   defaultSettings.commandTransportMode = "ESP_NOW";
 
@@ -31,8 +33,7 @@ void SettingsModel::fromJson(const JsonDocument &doc)
   debug = doc["debug"] | debug;
   ssidAP = doc["ssidAP"] | ssidAP;
   passwordAP = doc["passwordAP"] | passwordAP;
-  ssidWIFI = doc["ssidWIFI"] | ssidWIFI;
-  passwordWIFI = doc["passwordWIFI"] | passwordWIFI;
+  wifiNetworksFromJson(doc.as<JsonVariantConst>(), wifiNetworks);
   otaUpload = doc["ota_upload"] | otaUpload;
   commandTransportMode = doc["commandTransportMode"] | commandTransportMode;
 }
@@ -46,8 +47,7 @@ void SettingsModel::toJson(JsonDocument &doc) const
   doc["debug"] = debug;
   doc["ssidAP"] = ssidAP;
   doc["passwordAP"] = passwordAP;
-  doc["ssidWIFI"] = ssidWIFI;
-  doc["passwordWIFI"] = passwordWIFI;
+  wifiNetworksToJson(wifiNetworks, doc["wifiNetworks"].to<JsonArray>());
   doc["ota_upload"] = otaUpload;
   doc["commandTransportMode"] = commandTransportMode;
 }
@@ -103,7 +103,8 @@ String SettingsModel::toJsonString(bool hidePasswords) const
   {
     doc["devicePassword"] = "********";
     doc["passwordAP"] = "********";
-    doc["passwordWIFI"] = "********";
+    for (JsonObject network : doc["wifiNetworks"].as<JsonArray>())
+      network["password"] = "********";
   }
   String out;
   serializeJsonPretty(doc, out);
@@ -129,6 +130,12 @@ bool SettingsModel::saveKey(const char *path, const String &key, JsonVariantCons
 
   // 2) modifica la chiave
   doc[key] = value;
+  if (key == "wifiNetworks")
+  {
+    // sostituiti dalla lista
+    doc.remove("ssidWIFI");
+    doc.remove("passwordWIFI");
+  }
 
   // 3) scrive su un file temporaneo e poi lo sostituisce all'originale,
   //    così un'interruzione a metà non lascia un main_settings.json troncato

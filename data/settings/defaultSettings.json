@@ -8,8 +8,9 @@
   "initialColors": [{ "r": 0, "g": 0, "b": 0 }],
   "ssidAP": "ESP32_AP",
   "passwordAP": "ap_password",
-  "ssidWIFI": "Home_Network",
-  "passwordWIFI": "wifi_password",
+  "wifiNetworks": [
+    { "ssid": "Home_Network", "password": "wifi_password", "priority": 1 }
+  ],
   "ota_upload": false,
   "ledSettings": {
     "enableStripWs2811Matrix": true,

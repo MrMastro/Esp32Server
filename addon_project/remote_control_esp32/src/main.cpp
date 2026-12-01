@@ -170,8 +170,8 @@ static void handleInfoHello()
 //   GET  /api/v1/getSettings   Authorization: Basic -> { status, data: { main_settings, joystick, wireless } }
 //   POST /api/v1/saveSettings  Authorization: Basic, corpo = data -> { status }, poi riavvio
 // ---------------------------------------------------------------------------
-static const uint32_t APP_REBOOT_DELAY_MS = 1500; // l'app aspetta 5 s prima di cercare il telecomando riavviato
-static const size_t APP_MAX_BODY = 4096;
+static const uint32_t APP_REBOOT_DELAY_MS = 3000; // il tempo di consegnare la risposta; l'app cerca il telecomando dopo 5 s
+static const size_t APP_MAX_BODY = 6144;
 
 static void fillStatus(JsonObject status, int code, const String &description)
 {

@@ -14,8 +14,7 @@ static const char *EDITABLE_KEYS[] = {
   "debug",
   "ssidAP",
   "passwordAP",
-  "ssidWIFI",
-  "passwordWIFI",
+  "wifiNetworks",
   "ota_upload",
   "commandTransportMode",
 };
@@ -45,6 +44,11 @@ String validateSettingsValue(const String &key, JsonVariantConst value)
   if (key == "debug" || key == "ota_upload")
   {
     return value.is<bool>() ? "" : key + " deve essere true o false";
+  }
+
+  if (key == "wifiNetworks")
+  {
+    return wifiNetworksValidate(value);
   }
 
   if (!value.is<const char *>())
@@ -77,11 +81,11 @@ String validateSettingsValue(const String &key, JsonVariantConst value)
                ? ""
                : "communicationMode non valida (valori: AP_MODE, WIFI_MODE)";
   }
-  if (key == "ssidAP" || key == "ssidWIFI")
+  if (key == "ssidAP")
   {
     return (s.length() >= 1 && s.length() <= 32) ? "" : key + " deve avere da 1 a 32 caratteri";
   }
-  if (key == "passwordAP" || key == "passwordWIFI")
+  if (key == "passwordAP")
   {
     // vuota = rete aperta; altrimenti WPA2 richiede 8-63 caratteri
     return (s.length() == 0 || (s.length() >= 8 && s.length() <= 63)) ? "" : key + " deve essere vuota o avere da 8 a 63 caratteri";

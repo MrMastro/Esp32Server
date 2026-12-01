@@ -16,7 +16,7 @@ struct WifiStatus
 
 // Avvia la rete come MastroServer del progetto principale:
 //  - AP_MODE:   crea l'access point ssidAP / passwordAP
-//  - WIFI_MODE: si collega a ssidWIFI; se entro WIFI_CONNECT_TIMEOUT_MS non riesce, crea l'AP
+//  - WIFI_MODE: prova le reti di wifiNetworks dalla priorita' piu' alta; se nessuna risponde crea l'AP
 //  - modalità sconosciuta: AP
 WifiStatus wifiBegin(const SettingsModel &settings);
 

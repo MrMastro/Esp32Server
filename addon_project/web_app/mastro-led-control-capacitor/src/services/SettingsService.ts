@@ -12,6 +12,12 @@ export const isRemoteSettings = (settings: DeviceSettings): settings is RemoteSe
 export const devicePasswordOf = (settings: DeviceSettings) =>
   isRemoteSettings(settings) ? settings.main_settings.devicePassword : settings.devicePassword
 
+// Al riavvio il dispositivo prova le reti una alla volta (fino a 10 s ciascuna).
+export const rebootTimeoutMs = (settings: DeviceSettings) => {
+  const networks = (isRemoteSettings(settings) ? settings.main_settings : settings).wifiNetworks?.length ?? 1
+  return 30000 + 10000 * Math.max(0, networks - 1)
+}
+
 const SettingsService = {
   // Credenziali errate: UnauthorizedErrorException
   login: (host: string, credentials: Credentials) => HttpUtils.postCustom(host, ConstantApiList.loginApi, '', credentials),

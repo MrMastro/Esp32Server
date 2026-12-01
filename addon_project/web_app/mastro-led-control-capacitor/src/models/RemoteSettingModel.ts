@@ -1,3 +1,5 @@
+import { validateWifiNetworks, type WifiNetwork } from './WifiNetworkModel'
+
 // Impostazioni del MastroRemote: i tre file JSON della sua microSD (remote_control_esp32).
 // Stessi nomi e stessi limiti di RemoteSettingsStore.cpp.
 export interface RemoteMainSettings {
@@ -8,8 +10,10 @@ export interface RemoteMainSettings {
   debug: boolean
   ssidAP: string
   passwordAP: string
-  ssidWIFI: string
-  passwordWIFI: string
+  wifiNetworks?: WifiNetwork[]
+  // firmware senza la lista delle reti
+  ssidWIFI?: string
+  passwordWIFI?: string
   ota_upload: boolean
   commandTransportMode: string
 }
@@ -59,7 +63,8 @@ export interface RemoteField {
 
 export interface RemoteCard {
   title: string
-  groups: { title: string; fields: RemoteField[] }[]
+  // wifiNetworks: al posto dei campi c'è la gestione delle reti, se il firmware ha la lista
+  groups: { title: string; fields: RemoteField[]; wifiNetworks?: boolean }[]
 }
 
 type Extra = Partial<RemoteField>
@@ -107,6 +112,7 @@ export const REMOTE_CARDS: RemoteCard[] = [
       },
       {
         title: 'Impostazioni Connessione WIFI',
+        wifiNetworks: true,
         fields: [
           main('ssidWIFI', 'Nome rete', 'text', { maxLength: 32 }),
           main('passwordWIFI', 'Password rete', 'password', { maxLength: 63 }),
@@ -176,6 +182,7 @@ const bytes = (text: string) => new TextEncoder().encode(text).length
 // Controlli prima dell'invio: null se va tutto bene.
 export const validateRemoteSettings = (s: RemoteSettingModel): string | null => {
   for (const { section, key, label, type, min = 0, max = 0, maxLength = 0 } of REMOTE_CARDS.flatMap((c) => c.groups.flatMap((g) => g.fields))) {
+    if (s.main_settings.wifiNetworks && (key === 'ssidWIFI' || key === 'passwordWIFI')) continue
     const value = (s[section] as unknown as Record<string, unknown>)[key]
     if (type === 'number' && !(Number.isInteger(value) && (value as number) >= min && (value as number) <= max)) {
       return `${label}: inserire un numero intero tra ${min} e ${max}`
@@ -189,6 +196,8 @@ export const validateRemoteSettings = (s: RemoteSettingModel): string | null => 
       if (length > maxLength) return `${label}: al massimo ${maxLength} caratteri`
     }
   }
+  const wifiError = validateWifiNetworks(s.main_settings.wifiNetworks ?? [])
+  if (wifiError) return wifiError
   const { enableJoystick, pinSwitch, pinAnalogX, pinAnalogY } = s.joystick
   if (enableJoystick) {
     if (!FREE_PINS.includes(pinSwitch)) return 'Pin Switch: pin non valido (0-3, 16-20, 23)'

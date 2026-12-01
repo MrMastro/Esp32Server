@@ -64,7 +64,7 @@ Stessi percorsi, autenticazione e formato delle risposte del MastroDevice:
 | --- | --- | --- |
 | `POST /api/v1/login` | `{ "deviceName", "devicePassword" }` | `{ code, message, description }`: 200 o 401 |
 | `GET /api/v1/getSettings` | header `Authorization: Basic base64(deviceName:devicePassword)` | `{ status, data }` |
-| `POST /api/v1/saveSettings` | stesso header, corpo uguale a `data` | `{ status }`, poi riavvio dopo 1,5 s |
+| `POST /api/v1/saveSettings` | stesso header, corpo uguale a `data` | `{ status }`, poi riavvio dopo 3 s |
 
 `data` contiene i tre file di configurazione: `{ "main_settings": {...}, "joystick": {...}, "wireless": {...} }`.
 Nel salvataggio i campi (o i file) assenti restano invariati, una chiave sconosciuta viene rifiutata, e nulla viene scritto
@@ -99,8 +99,9 @@ Chiavi modificabili e validazione:
 | `ota_upload`, `debug` | `true` / `false` |
 | `mode` | `remote_control` |
 | `communicationMode` | `AP_MODE`, `WIFI_MODE` |
-| `ssidAP`, `ssidWIFI` | stringa da 1 a 32 caratteri |
-| `passwordAP`, `passwordWIFI` | vuota (rete aperta) o da 8 a 63 caratteri |
+| `ssidAP` | stringa da 1 a 32 caratteri |
+| `passwordAP` | vuota (rete aperta) o da 8 a 63 caratteri |
+| `wifiNetworks` | la lista completa delle reti (vedi sotto) |
 
 `deviceName` e `devicePassword` non sono modificabili con questa API (servono per l'autenticazione).
 
@@ -188,12 +189,13 @@ i singoli campi mancanti nel file prendono il valore di default.
 | `communicationMode` | `AP_MODE` | `AP_MODE` o `WIFI_MODE` |
 | `debug` | `false` | `true`: log informativi sulla seriale (avvio, WiFi, joystick wireless, tempi `t=...`). `false`: escono solo warning, errori, le risposte ai comandi seriali e la configurazione all'avvio, e il telecomando è più reattivo (come `debug` nel progetto principale) |
 | `ssidAP` / `passwordAP` | `ESP32_AP` / `ap_password` | Access point creato dalla scheda (password ≥ 8 caratteri) |
-| `ssidWIFI` / `passwordWIFI` | `Home_Network` / `wifi_password` | Rete WiFi a cui collegarsi (solo 2,4GHz) |
+| `wifiNetworks` | `Home_Network` | Reti WiFi conosciute (solo 2,4GHz), al massimo 10: `[{ "ssid", "password", "priority" }]`. `priority` 1 = la prima da provare; password vuota = rete aperta. I vecchi `ssidWIFI` / `passwordWIFI`, se la lista manca, valgono come unica rete |
 
 Comportamento della rete (come `MastroServer` del progetto principale):
 
 - `AP_MODE`: la scheda crea l'access point `ssidAP` (IP `192.168.4.1`).
-- `WIFI_MODE`: si collega a `ssidWIFI`; se entro 10 secondi non ci riesce, passa ad AP.
+- `WIFI_MODE`: all'avvio prova le reti di `wifiNetworks` dalla priorità più alta alla più bassa (al massimo 10 secondi
+  ciascuna, circa 6 se la rete non è presente); se nessuna risponde passa ad AP.
 - valore sconosciuto: AP.
 
 `BLUETOOTH_MODE` non è supportato: l'ESP32-C6 ha solo Bluetooth LE, non il Bluetooth classico.

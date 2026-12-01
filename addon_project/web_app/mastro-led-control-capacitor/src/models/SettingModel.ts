@@ -1,3 +1,5 @@
+import { validateWifiNetworks, type WifiNetwork } from './WifiNetworkModel'
+
 // Rispecchia src/models/settingModel/SettingsModel.h del firmware Esp32Server.
 export interface LedSettings {
   enableStripWs2811Matrix: boolean
@@ -30,8 +32,10 @@ export default interface SettingsModel {
   initialColors: { r: number; g: number; b: number }[]
   ssidAP: string
   passwordAP: string
-  ssidWIFI: string
-  passwordWIFI: string
+  // assente nei firmware più vecchi, che hanno una sola rete (ssidWIFI, passwordWIFI)
+  wifiNetworks?: WifiNetwork[]
+  ssidWIFI?: string
+  passwordWIFI?: string
   ledSettings: LedSettings
   // assenti nei firmware più vecchi
   ota_upload?: boolean
@@ -42,16 +46,17 @@ const MIN_WIRELESS_TIMEOUT_S = 5
 
 // Controlli sui valori prima dell'invio: null se va tutto bene. I primi sono gli stessi del firmware (validators.cpp).
 export const validateSettings = (s: SettingsModel): string | null => {
-  const required: [string, string][] = [
+  const required: [string, string | undefined][] = [
     ['Nome Dispositivo', s.deviceName],
     ['Password Dispositivo', s.devicePassword],
     ['Nome Access Point', s.ssidAP],
     ['Password Access Point', s.passwordAP],
-    ['Nome rete', s.ssidWIFI],
-    ['Password rete', s.passwordWIFI],
   ]
+  if (!s.wifiNetworks) required.push(['Nome rete', s.ssidWIFI], ['Password rete', s.passwordWIFI])
   const empty = required.find(([, value]) => !value)
   if (empty) return `${empty[0]}: campo obbligatorio`
+  const wifiError = validateWifiNetworks(s.wifiNetworks ?? [])
+  if (wifiError) return wifiError
   // WPA2: con una password più corta l'access point non parte
   if (s.passwordAP.length < 8) return 'Password Access Point: almeno 8 caratteri'
 
