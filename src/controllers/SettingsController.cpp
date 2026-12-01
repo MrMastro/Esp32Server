@@ -72,8 +72,8 @@ void saveSettings(AsyncWebServerRequest *request)
         servicesCollector.freeExclusiveExecution();
         return;
     }
-    // riavvio solo se il salvataggio e' riuscito
-    ((CommandService *)servicesCollector.getService("CommandService"))->insertDelayedCommand(CMD::REBOOT, {}, 1000);
+    // riavvio solo se il salvataggio e' riuscito; 3 s: il tempo di consegnare la risposta (l'app cerca il dispositivo dopo 5 s)
+    ((CommandService *)servicesCollector.getService("CommandService"))->insertDelayedCommand(CMD::REBOOT, {}, 3000);
     StatusInfo s = getStatusInfoByHttpCode(HTTP_CODE::OK);
     s.setDescription("Impostazioni salvate con successo, il dispositivo verrà riavviato");
     response = BasicResponse(s);
