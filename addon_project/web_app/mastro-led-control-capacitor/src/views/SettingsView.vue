@@ -46,7 +46,8 @@
                       <select v-model="form.communicationMode" class="border rounded-pill form-select-sm d-flex justify-content-center" style="font-size: 11px; text-align: center; width: 175px;" required>
                         <option value="AP_MODE">Access Point</option>
                         <option value="WIFI_MODE">WiFi</option>
-                        <option value="BLUETOOTH_MODE">Bluetooth</option>
+                        <!-- visibile ma non selezionabile: in Bluetooth l'app non raggiunge il dispositivo -->
+                        <option value="BLUETOOTH_MODE" disabled>Bluetooth (non disponibile)</option>
                         <!-- modalità non ancora disponibili nel firmware: si mostra solo quella già impostata -->
                         <option v-if="!KNOWN_MODES.includes(form.communicationMode)" :value="form.communicationMode">{{ form.communicationMode }}</option>
                       </select>
@@ -315,6 +316,12 @@
 
         </div>
 
+        <div v-if="remoteWarnings.length" class="alert alert-warning mx-3 mb-2 py-2" role="status">
+          <strong>Attenzione al telecomando</strong>
+          <ul class="mb-0 ps-3">
+            <li v-for="text in remoteWarnings" :key="text">{{ text }}</li>
+          </ul>
+        </div>
         <div v-if="errorMessage" class="alert alert-danger mx-3 mb-2 py-2" role="alert">{{ errorMessage }}</div>
         <div class="modal-footer">
           <button class="btn btn-light" type="button" data-bs-dismiss="modal">Annulla</button>
@@ -358,11 +365,28 @@ const emptySettings = () => ({
 // non mostra tornano indietro invariati, altrimenti il firmware li azzererebbe.
 const form = ref(emptySettings())
 const errorMessage = ref('')
-let originalMode = ''
+const original = ref(emptySettings()) // valori letti dal dispositivo
+
+// Impostazioni da cui dipende il telecomando (remote_control_esp32): si avvisa solo se cambiano.
+const remoteWarnings = computed(() => {
+  const before = original.value
+  const now = form.value
+  const wasWireless = before.joystickSettings?.remoteControlWireless
+  const isWireless = now.joystickSettings?.remoteControlWireless
+  if (!wasWireless && !isWireless) return []
+  const warnings = []
+  if (wasWireless && !isWireless) warnings.push('Il telecomando wireless non potrà più comandare questo dispositivo')
+  if (isWireless) {
+    if (now.deviceName !== before.deviceName) warnings.push('Nome cambiato: aggiornalo anche sul telecomando, o non si accoppierà più')
+    if (now.devicePassword !== before.devicePassword) warnings.push('Password cambiata: aggiornala anche sul telecomando, o non si accoppierà più')
+    if (now.joystickSettings.wirelessSessionTimeoutS !== before.joystickSettings?.wirelessSessionTimeoutS)
+      warnings.push('Il timeout wireless deve restare maggiore di sessionTimeoutS del telecomando')
+  }
+  return warnings
+})
 
 const modeWarning = computed(() => {
-  if (form.value.communicationMode === originalMode) return ''
-  if (form.value.communicationMode === 'BLUETOOTH_MODE') return "In Bluetooth l'app non potrà più raggiungere il dispositivo"
+  if (form.value.communicationMode === original.value.communicationMode) return ''
   return 'Il dispositivo cambierà rete: dopo il riavvio ripeti la ricerca'
 })
 
@@ -380,8 +404,8 @@ function onSave() {
 }
 
 function show(esp32Model, settings, error = '') {
-  // dopo un rifiuto del firmware si riapre con le modifiche: la modalità di partenza resta quella letta
-  if (!error) originalMode = settings.communicationMode
+  // dopo un rifiuto del firmware si riapre con le modifiche: gli originali restano quelli letti
+  if (!error) original.value = JSON.parse(JSON.stringify(settings))
   esp32Selected = esp32Model
   form.value = JSON.parse(JSON.stringify(settings))
   errorMessage.value = error
@@ -398,6 +422,13 @@ defineExpose({ show, hide })
 </script>
 
 <style scoped>
+.alert-warning,
+.alert-warning li {
+  text-align: left !important;
+}
+select option:disabled {
+  color: #777;
+}
 .modal-body .card {
   padding: 12px;
 }
