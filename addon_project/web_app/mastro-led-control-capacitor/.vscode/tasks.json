@@ -49,6 +49,17 @@
       "problemMatcher": []
     },
     {
+      "label": "Installa app autonoma (senza PC)",
+      "type": "shell",
+      "command": "npm run android:install",
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "dedicated",
+        "reveal": "always"
+      },
+      "group": "build"
+    },
+    {
       "label": "APK release",
       "type": "shell",
       "command": "npm run android:release",

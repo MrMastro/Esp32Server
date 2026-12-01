@@ -19,6 +19,8 @@ Le modifiche al codice si vedono subito, senza reinstallare.
 - **PC (Chrome)**: senza telefono. Le chiamate agli ESP32 passano da un proxy di Vite. Le funzioni native Android non ci sono.
 - **Telefono (USB)**: breakpoint in VS Code, app sul telefono. Serve il debug USB attivo.
   L'app "LedEspert Debug" si installa accanto a quella release e funziona solo con il PC collegato.
+- **Senza PC**: menu Terminale > Esegui attività > "Installa app autonoma (senza PC)", oppure `npm run android:install`.
+  Le pagine sono dentro l'app. Usa la stessa app di "Telefono (USB)": l'ultima installata sostituisce l'altra.
 
 I breakpoint sul codice di avvio scattano ricaricando la pagina (icona di riavvio nella barra di debug).
 Il codice nativo (Java/Kotlin) si debugga da Android Studio: `npm run android:open`.

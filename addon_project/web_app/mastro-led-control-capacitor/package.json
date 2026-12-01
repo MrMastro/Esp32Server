@@ -15,6 +15,7 @@
     "android:open": "cap open android",
     "android:apk:debug": "npm run android:sync && node scripts/gradle.mjs assembleDebug",
     "android:debug": "node scripts/debug-android.mjs",
+    "android:install": "node scripts/install-debug.mjs",
     "android:release": "node scripts/release-apk.mjs"
   },
   "dependencies": {
