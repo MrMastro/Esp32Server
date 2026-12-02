@@ -118,7 +118,7 @@
                 <div class="alert alert-success">
                   <b>Il {{ label }} «{{ found?.infoConnection?.deviceName }}» è raggiungibile dall'app</b>
                 </div>
-                <p>È stato aggiunto ai dispositivi dell'app. Puoi modificare le altre impostazioni via rete, senza cavo.</p>
+                <p>È stato aggiunto ai dispositivi dell'app. Con <b>Altre impostazioni</b> puoi modificare il resto della configurazione via rete, senza cavo.</p>
               </template>
               <template v-else-if="reach === 'unreachable'">
                 <div class="alert alert-warning">
@@ -176,11 +176,10 @@
           <div v-if="settingsError" class="alert alert-danger mx-3 mb-2 py-2" role="alert">{{ settingsError }}</div>
         </template>
 
-        <div class="modal-footer">
+        <div class="modal-footer" :class="{ 'one-row': step === 'intro' || (step === 'done' && firstSetup && reach === 'ok') }">
           <template v-if="step === 'intro'">
-            <button class="btn btn-light" type="button" @click="hide">Chiudi</button>
-            <button class="btn btn-outline-primary" type="button" :disabled="!consent" @click="start(false)">Modifica impostazioni</button>
             <button class="btn btn-primary" type="button" :disabled="!consent" @click="start(true)">Prima configurazione</button>
+            <button class="btn btn-outline-primary" type="button" :disabled="!consent" @click="start(false)">Modifica impostazioni</button>
           </template>
           <template v-else-if="step === 'cable' || step === 'handshake'">
             <button class="btn btn-light" type="button" @click="cancel">Annulla</button>
@@ -195,7 +194,7 @@
             <button v-if="reach === 'checking'" class="btn btn-light" type="button" @click="hide">Chiudi</button>
             <template v-if="reach === 'ok'">
               <button class="btn btn-light" type="button" @click="hide">Torna alla home</button>
-              <button class="btn btn-primary" type="button" @click="onEditOthers">Modifica le altre impostazioni</button>
+              <button class="btn btn-primary" type="button" @click="onEditOthers">Altre impostazioni</button>
             </template>
           </template>
           <template v-else-if="step === 'done'">
@@ -431,6 +430,18 @@ defineExpose({ show, hide })
   width: 22px;
   height: 22px;
   margin-top: 1px;
+}
+/* due pulsanti affiancati e centrati, anche su schermi stretti */
+.modal-footer.one-row {
+  flex-wrap: nowrap;
+  justify-content: center;
+}
+.modal-footer.one-row .btn {
+  flex: 0 1 auto;
+  min-width: 0;
+  padding-inline: 0.7rem;
+  font-size: 0.9rem;
+  white-space: nowrap;
 }
 .note {
   font-size: 13px;
