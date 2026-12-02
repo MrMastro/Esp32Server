@@ -38,6 +38,7 @@
 #include "menu/RemoteMenu.h"
 #include "devices/DeviceSearch.h"
 #include "devices/DeviceRole.h"
+#include "welcome/WelcomeMode.h"
 
 static SettingsModel settings;
 static DEVICE_MODE deviceMode = DEVICE_MODE::REMOTE_CONTROL;
@@ -794,10 +795,12 @@ static bool readSerialMessage(String &msg)
   static String buffer = "";
   static uint32_t lastCharMs = 0;
 
+  // le righe che iniziano con '@' (procedura di benvenuto) possono essere lunghe quanto la configurazione
+  auto maxLength = [&]() { return buffer.startsWith("@") ? WELCOME_MAX_LINE : SERIAL_MSG_MAX_LENGTH; };
   while (Serial.available())
   {
     char c = Serial.read();
-    if (buffer.length() < SERIAL_MSG_MAX_LENGTH)
+    if (buffer.length() < maxLength())
       buffer += c;
     lastCharMs = millis();
   }
@@ -806,9 +809,22 @@ static bool readSerialMessage(String &msg)
   size_t stuckLen = drainStuckUsbRxFifo(stuck, sizeof(stuck));
   for (size_t i = 0; i < stuckLen; i++)
   {
-    if (buffer.length() < SERIAL_MSG_MAX_LENGTH)
+    if (buffer.length() < maxLength())
       buffer += (char)stuck[i];
     lastCharMs = millis();
+  }
+
+  // a capo rimasti da una riga precedente
+  while (buffer.startsWith("\n") || buffer.startsWith("\r"))
+    buffer.remove(0, 1);
+  // "@...": si legge a righe, senza aspettare il silenzio (l'app ripete "@welcome" ogni 150 ms)
+  int newline = buffer.startsWith("@") ? buffer.indexOf('\n') : -1;
+  if (newline >= 0)
+  {
+    msg = buffer.substring(0, newline);
+    buffer.remove(0, newline + 1);
+    msg.trim();
+    return msg.length() > 0;
   }
 
   if (buffer.length() == 0 || millis() - lastCharMs < SERIAL_MSG_TIMEOUT_MS)
@@ -820,8 +836,18 @@ static bool readSerialMessage(String &msg)
   return msg.length() > 0;
 }
 
+static void runWelcome();
+
 static void executeSerialMessage(const String &msg)
 {
+  // procedura di benvenuto dall'App Android: senza eco (la configurazione contiene le password)
+  if (welcomeIsLine(msg))
+  {
+    runWelcome();
+    return;
+  }
+  if (msg.startsWith("@"))
+    return; // altre righe del protocollo (es. un "save" arrivato fuori procedura): ignorate
   Serial.println("Serial has msg: " + msg);
 
   String command = msg;
@@ -1107,8 +1133,56 @@ static void runSdMode()
   startSdModeTasks();
 }
 
+// Procedura di benvenuto (vedi welcome/WelcomeMode.h): stesse letture e stessi controlli dell'API dell'app.
+// Non ritorna: finisce sempre con un riavvio.
+static void runWelcome()
+{
+  logInfo("[Welcome] configurazione via USB dall'app");
+  WelcomeCallbacks callbacks;
+  callbacks.currentSettings = [](String &json, String &error)
+  {
+    if (!sdAvailable)
+    {
+      error = "microSD non disponibile";
+      return false;
+    }
+    JsonDocument data;
+    if (!remoteSettingsRead(settings, data, error))
+      return false;
+    serializeJson(data, json);
+    return true;
+  };
+  callbacks.save = [](const String &json, String &error, SettingsModel &saved)
+  {
+    if (!sdAvailable)
+    {
+      error = "microSD non disponibile: impossibile salvare";
+      return false;
+    }
+    JsonDocument request;
+    if (deserializeJson(request, json) || !request.is<JsonObject>())
+    {
+      error = "Errore Serializzazione";
+      return false;
+    }
+    int code;
+    if (!remoteSettingsSave(settings, request, code, error))
+      return false;
+    saved = SettingsModel::load(SD_MAIN_SETTINGS, sdAvailable);
+    return true;
+  };
+  callbacks.show = [](const String &title, const String &subtitle)
+  {
+    displaySetOn(true);
+    displayMessage(title, subtitle);
+  };
+  welcomeModeRun(Serial, callbacks);
+}
+
 void setup()
 {
+  // la procedura di benvenuto riceve la configurazione intera in una riga (alcuni KB)
+  Serial.setRxBufferSize(WELCOME_SERIAL_RX_BUFFER);
   Serial.begin(115200);
   // richiesta di modalità SD (comando "microsd"): letta e cancellata subito, vale per un solo avvio
   bool sdModeRequested = bootModeConsumeSdMode();
@@ -1166,6 +1240,10 @@ void setup()
     displayMessage(sdAvailable ? "No settings" : "No SD", "uso default");
     delay(1500);
   }
+
+  // Procedura di benvenuto all'avvio, prima del WiFi: solo se alla USB e' collegato un host (app o PC)
+  if (HWCDC::isPlugged() && welcomeWaitRequest(Serial, WELCOME_WINDOW_MS))
+    runWelcome();
 
   // 3) Rete (AP_MODE / WIFI_MODE)
   displayMessage("WiFi...", settings.communicationMode);

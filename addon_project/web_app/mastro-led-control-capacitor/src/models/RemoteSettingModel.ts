@@ -181,6 +181,21 @@ export const REMOTE_CARDS: RemoteCard[] = [
   },
 ]
 
+// Valori che il telecomando non usa: pin a joystick spento, centro con la calibrazione automatica.
+export const isRemoteFieldDisabled = (s: RemoteSettingModel, f: Pick<RemoteField, 'section' | 'key'>) =>
+  f.section === 'joystick' &&
+  ((f.key.startsWith('pin') && !s.joystick.enableJoystick) || (f.key.startsWith('center') && s.joystick.autoCalibrate))
+
+// Copia da inviare: un campo disabilitato e lasciato non valido non deve bloccare il salvataggio.
+export const prepareRemoteSettingsForSave = (form: RemoteSettingModel, original: RemoteSettingModel): RemoteSettingModel => {
+  const settings: RemoteSettingModel = JSON.parse(JSON.stringify(form))
+  for (const f of REMOTE_CARDS.flatMap((c) => c.groups.flatMap((g) => g.fields))) {
+    if (f.type !== 'number' || !isRemoteFieldDisabled(form, f)) continue
+    ;(settings[f.section] as unknown as Record<string, unknown>)[f.key] = (original[f.section] as unknown as Record<string, unknown>)[f.key]
+  }
+  return settings
+}
+
 const FREE_PINS = [0, 1, 2, 3, 16, 17, 18, 19, 20, 23]
 const bytes = (text: string) => new TextEncoder().encode(text).length
 

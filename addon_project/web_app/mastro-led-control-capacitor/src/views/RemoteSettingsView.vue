@@ -8,36 +8,15 @@
         </div>
 
         <div v-if="form" class="modal-body d-xl-flex flex-column align-self-stretch justify-content-xl-center align-items-xl-center">
-          <div v-for="card in REMOTE_CARDS" :key="card.title" class="card" style="margin: 10px 0; min-width: initial; max-width: initial;">
-            <h2>{{ card.title }}</h2>
-            <div class="card-body">
-              <div v-for="group in card.groups" :key="group.title" class="d-flex flex-column" style="margin: 10px 0;">
-                <h4>{{ group.title }}</h4>
-                <div v-if="group.wifiNetworks && form.main_settings.wifiNetworks" class="wifiBox">
-                  <button class="btn btn-outline-light btn-sm wifiButton" type="button" @click="$emit('manage-wifi', esp32Selected)">
-                    Gestisci Reti WIFI ({{ form.main_settings.wifiNetworks.length }})
-                  </button>
-                </div>
-                <div v-for="f in fieldsOf(group)" :key="f.key" class="ContainAction">
-                  <div class="container containerLabel">
-                    <label class="form-label form-label-title" :for="id(f)">{{ f.label }}</label>
-                    <small v-if="f.hint" class="fieldHint">{{ f.hint }}</small>
-                  </div>
-                  <div class="containerOfComponent">
-                    <input v-if="f.type === 'checkbox'" :id="id(f)" v-model="form[f.section][f.key]" class="form-check-input" type="checkbox" />
-                    <input v-else-if="f.type === 'number'" :id="id(f)" v-model.number="form[f.section][f.key]" type="number"
-                      :min="f.min" :max="f.max" :disabled="isDisabled(f)" style="width: 80px;" />
-                    <select v-else-if="f.type === 'select'" :id="id(f)" v-model="form[f.section][f.key]"
-                      class="border rounded-pill form-select-sm" style="font-size: 11px; text-align: center;">
-                      <option v-for="o in f.options" :key="o.value" :value="o.value">{{ o.label }}</option>
-                    </select>
-                    <PasswordInput v-else-if="f.type === 'password'" :id="id(f)" v-model="form[f.section][f.key]" :maxlength="f.maxLength" />
-                    <input v-else :id="id(f)" v-model="form[f.section][f.key]" :type="f.type" :maxlength="f.maxLength" />
-                  </div>
-                </div>
+          <RemoteSettingsForm :form="form">
+            <template #wifi>
+              <div class="wifiBox">
+                <button class="btn btn-outline-light btn-sm wifiButton" type="button" @click="$emit('manage-wifi', esp32Selected)">
+                  Gestisci Reti WIFI ({{ form.main_settings.wifiNetworks.length }})
+                </button>
               </div>
-            </div>
-          </div>
+            </template>
+          </RemoteSettingsForm>
         </div>
 
         <div v-if="warnings.length" class="alert alert-warning mx-3 mb-2 py-2" role="status">
@@ -57,11 +36,11 @@
 </template>
 
 <script setup>
-import PasswordInput from './PasswordInput.vue'
+import RemoteSettingsForm from './RemoteSettingsForm.vue'
 import { computed, ref, shallowRef, onMounted, onBeforeUnmount } from 'vue'
 import { Modal } from 'bootstrap'
 import { wifiNetworksWarning } from '../models/WifiNetworkModel'
-import { REMOTE_CARDS, validateRemoteSettings } from '../models/RemoteSettingModel'
+import { prepareRemoteSettingsForSave, validateRemoteSettings } from '../models/RemoteSettingModel'
 
 const emit = defineEmits(['save', 'manage-wifi'])
 
@@ -74,16 +53,6 @@ const original = ref(null) // valori letti dal telecomando
 const errorMessage = ref('')
 
 const copy = (value) => JSON.parse(JSON.stringify(value))
-const id = (f) => `remote-${f.section}-${f.key}`
-
-// I campi con la singola rete servono solo ai firmware senza la lista.
-const fieldsOf = (group) => (group.wifiNetworks && form.value.main_settings.wifiNetworks ? [] : group.fields)
-
-// Valori che il telecomando non usa: pin a joystick spento, centro con la calibrazione automatica.
-const isDisabled = (f) =>
-  f.section === 'joystick' &&
-  ((f.key.startsWith('pin') && !form.value.joystick.enableJoystick) ||
-    (f.key.startsWith('center') && form.value.joystick.autoCalibrate))
 
 // Si avvisa solo se il valore cambia.
 const warnings = computed(() => {
@@ -113,11 +82,7 @@ onBeforeUnmount(() => {
 })
 
 function onSave() {
-  const settings = copy(form.value)
-  // un campo disabilitato e lasciato non valido non deve bloccare il salvataggio
-  for (const f of REMOTE_CARDS.flatMap((c) => c.groups.flatMap((g) => g.fields))) {
-    if (f.type === 'number' && isDisabled(f)) settings[f.section][f.key] = original.value[f.section][f.key]
-  }
+  const settings = prepareRemoteSettingsForSave(form.value, original.value)
   errorMessage.value = validateRemoteSettings(settings) ?? ''
   // si salvano dalle loro finestre
   delete settings.espDevices

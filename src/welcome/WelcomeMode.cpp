@@ -1,6 +1,7 @@
 #include "WelcomeMode.h"
 
 #include <ArduinoJson.h>
+#include <Preferences.h>
 #include <WiFi.h>
 
 static const char *PREFIX = "@welcome";
@@ -69,6 +70,33 @@ bool welcomeWaitRequest(Stream &serial, uint32_t windowMs)
   return false;
 }
 
+static const char *NVS_NAMESPACE = "welcome";
+static const char *KEY_REQUESTED = "requested";
+
+bool welcomeConsumeRequest()
+{
+  Preferences prefs;
+  if (!prefs.begin(NVS_NAMESPACE, false))
+    return false;
+  bool requested = prefs.getBool(KEY_REQUESTED, false);
+  if (requested)
+    prefs.remove(KEY_REQUESTED); // vale per un solo avvio
+  prefs.end();
+  return requested;
+}
+
+bool welcomeRuntimeRequest(Stream &serial)
+{
+  // a capo rimasti da messaggi precedenti
+  while (serial.available() && (serial.peek() == '\n' || serial.peek() == '\r'))
+    serial.read();
+  if (!serial.available() || serial.peek() != '@')
+    return false;
+  String line = serial.readStringUntil('\n');
+  line.trim();
+  return isWelcomeLine(line);
+}
+
 static void send(Stream &serial, const char *event, const String &json)
 {
   serial.print(PREFIX);
@@ -86,11 +114,33 @@ static void send(Stream &serial, const char *event, JsonDocument &doc)
   send(serial, event, json);
 }
 
+// "ok" con il ruolo e la configurazione attuale
+static void sendOk(Stream &serial, const WelcomeCallbacks &callbacks)
+{
+  send(serial, "ok", String("{\"role\":\"") + WELCOME_ROLE + "\",\"settings\":" + callbacks.currentSettings() + "}");
+}
+
 static void sendError(Stream &serial, const String &message)
 {
   JsonDocument doc;
   doc["message"] = message;
   send(serial, "error", doc);
+}
+
+void welcomeRestartIntoWelcome(Stream &serial)
+{
+  Preferences prefs;
+  if (prefs.begin(NVS_NAMESPACE, false))
+  {
+    prefs.putBool(KEY_REQUESTED, true);
+    prefs.end();
+  }
+  JsonDocument doc;
+  doc["role"] = WELCOME_ROLE;
+  send(serial, "restarting", doc);
+  serial.flush();
+  delay(200);
+  ESP.restart();
 }
 
 static void sayByeAndRestart(Stream &serial)
@@ -163,7 +213,7 @@ void welcomeModeRun(Stream &serial, const WelcomeCallbacks &callbacks, int statu
   while (serial.available())
     serial.read();
   // la richiesta che ci ha portati qui era "@welcome": si risponde subito
-  send(serial, "ok", callbacks.currentSettings());
+  sendOk(serial, callbacks);
 
   String buffer;
   String line;
@@ -189,7 +239,7 @@ void welcomeModeRun(Stream &serial, const WelcomeCallbacks &callbacks, int statu
     String payload = space < 0 ? String() : body.substring(space + 1);
 
     if (command.length() == 0 || command == "hello")
-      send(serial, "ok", callbacks.currentSettings());
+      sendOk(serial, callbacks);
     else if (command == "save")
       handleSave(serial, payload, callbacks);
     else if (command == "exit")

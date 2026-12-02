@@ -256,7 +256,8 @@ void setup(void)
 
   // Al posto del vecchio delay(1000): per 1 s si ascolta la seriale e, se arriva "@welcome",
   // si entra nella procedura di benvenuto (prima configurazione) prima di accendere i LED
-  bool welcomeRequested = welcomeWaitRequest(Serial, WELCOME_WINDOW_MS);
+  // (o se l'app l'ha chiesto a scheda accesa: flag in memoria, vale per un solo avvio)
+  bool welcomeRequested = welcomeConsumeRequest() || welcomeWaitRequest(Serial, WELCOME_WINDOW_MS);
 
   Serial.println("");
   Serial.println("Load settings:");
@@ -386,7 +387,13 @@ void serialCableTask(void *pvParameters)
   {
     if (!servicesCollector.isBusyForServiceApi())
     {
-      if (serialService.availableSerial())
+      // "@welcome" dall'App Android a scheda accesa: si riavvia in prima configurazione.
+      // Va letto a righe: l'app lo ripete ogni 150 ms e la lettura a tempo non finirebbe mai
+      if (welcomeRuntimeRequest(Serial))
+      {
+        welcomeRestartIntoWelcome(Serial);
+      }
+      else if (serialService.availableSerial())
       {
         String msg = serialService.getMsgbySerial();
         if (msg.equals("t"))

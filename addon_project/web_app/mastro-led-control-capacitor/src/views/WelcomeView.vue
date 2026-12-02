@@ -12,14 +12,14 @@
           <!-- 1. spiegazione e permessi -->
           <div v-if="step === 'intro'" class="guide">
             <p>
-              Configura un MastroDevice nuovo, o da reimpostare, collegandolo al telefono con un cavo USB.
+              Configura un MastroDevice o un MastroRemote, nuovo o da reimpostare, collegandolo al telefono con un cavo USB.
               La configurazione passa solo dal cavo: non servono Wi-Fi né Bluetooth.
             </p>
 
             <h4>Cosa serve</h4>
             <ul>
-              <li>Un <b>cavo USB dati</b> (non solo di ricarica) tra telefono e MastroDevice: USB-C ↔ micro-USB/USB-C, oppure un adattatore <b>OTG</b>.</li>
-              <li>Il MastroDevice può essere alimentato anche solo dal telefono: durante la procedura <b>tutti i LED restano spenti</b>.</li>
+              <li>Un <b>cavo USB dati</b> (non solo di ricarica) tra telefono e dispositivo: USB-C ↔ micro-USB/USB-C, oppure un adattatore <b>OTG</b>.</li>
+              <li>Il dispositivo può essere alimentato anche solo dal telefono: durante la procedura le strisce di un MastroDevice <b>restano spente</b> (lampeggia solo il LED sulla scheda).</li>
             </ul>
 
             <h4>Permessi del telefono</h4>
@@ -44,11 +44,11 @@
             <h4>Come funziona</h4>
             <ol>
               <li>Tocca <b>Inizia procedura</b> e collega il cavo.</li>
-              <li>L'app riavvia il MastroDevice in <b>prima configurazione</b> e legge le sue impostazioni.</li>
-              <li>Modifica le impostazioni (reti Wi-Fi, nome, password, LED…) e tocca <b>Salva sul dispositivo</b>.</li>
-              <li>Il MastroDevice prova le reti Wi-Fi, ti dice a quale si è collegato e si riavvia.</li>
+              <li>L'app mette il dispositivo in <b>prima configurazione</b> e legge le sue impostazioni.</li>
+              <li>Modifica le impostazioni (reti Wi-Fi, nome, password, LED o joystick…) e tocca <b>Salva sul dispositivo</b>.</li>
+              <li>Il dispositivo prova le reti Wi-Fi, ti dice a quale si è collegato e si riavvia.</li>
             </ol>
-            <p class="note">Se annulli, il MastroDevice si riavvia normalmente senza modifiche.</p>
+            <p class="note">Se annulli, il dispositivo si riavvia normalmente senza modifiche.</p>
           </div>
 
           <!-- 2. cavo e aggancio -->
@@ -56,8 +56,8 @@
             <svg class="usb" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M12 2v14M12 2l-2.5 3M12 2l2.5 3M12 16a2 2 0 1 0 0 4a2 2 0 0 0 0-4M12 12l-5-3V7M12 10l5-3V5M6 5h2v2H6zM16 3h2v2h-2z" />
             </svg>
-            <h4>{{ step === 'cable' ? 'Collega il cavo USB' : 'Collegamento al MastroDevice' }}</h4>
-            <p v-if="step === 'cable'">Collega il cavo tra il telefono e il MastroDevice.</p>
+            <h4>{{ step === 'cable' ? 'Collega il cavo USB' : 'Collegamento al dispositivo' }}</h4>
+            <p v-if="step === 'cable'">Collega il cavo tra il telefono e il dispositivo.</p>
             <div class="spinner-border" role="status"></div>
             <p class="status">{{ status }}</p>
           </div>
@@ -65,12 +65,18 @@
           <!-- 3. impostazioni lette dal dispositivo -->
           <template v-else-if="step === 'settings' && form">
             <p class="guide note">
-              Impostazioni lette dal MastroDevice. Modificale e tocca <b>Salva sul dispositivo</b>:
-              il MastroDevice le controlla, prova le reti Wi-Fi e si riavvia.
+              Impostazioni lette dal {{ label }}. Modificale e tocca <b>Salva sul dispositivo</b>:
+              il {{ label }} le controlla, prova le reti Wi-Fi e si riavvia.
             </p>
-            <SettingsForm :form="form" :original="original">
+            <RemoteSettingsForm v-if="remote" :form="form">
               <template #wifi>
-                <p class="note">All'avvio il MastroDevice prova le reti dall'alto verso il basso.</p>
+                <p class="note">All'avvio il {{ label }} prova le reti dall'alto verso il basso.</p>
+                <WifiNetworksEditor :networks="form.main_settings.wifiNetworks" />
+              </template>
+            </RemoteSettingsForm>
+            <SettingsForm v-else :form="form" :original="original">
+              <template #wifi>
+                <p class="note">All'avvio il {{ label }} prova le reti dall'alto verso il basso.</p>
                 <WifiNetworksEditor :networks="form.wifiNetworks" />
               </template>
             </SettingsForm>
@@ -95,7 +101,7 @@
                 <div><dt>MAC</dt><dd>{{ result.mac }}</dd></div>
               </dl>
               <p>
-                Il MastroDevice si sta riavviando: tra qualche secondo sarà raggiungibile su questa rete.
+                Il {{ label }} si sta riavviando: tra qualche secondo sarà raggiungibile su questa rete.
                 Per trovarlo dall'app il telefono deve essere collegato alla stessa rete.
               </p>
             </template>
@@ -104,7 +110,7 @@
                 <b>Nessuna rete Wi-Fi ha risposto</b>
               </div>
               <p>
-                La configurazione è salvata, ma il MastroDevice non è riuscito a collegarsi a nessuna delle reti.
+                La configurazione è salvata, ma il {{ label }} non è riuscito a collegarsi a nessuna delle reti.
                 Si avvierà come Access Point <b>«{{ result.ssidAP }}»</b>.
               </p>
               <p>Controlla nome e password delle reti (solo reti a 2,4 GHz) e ripeti la procedura.</p>
@@ -112,10 +118,10 @@
             <template v-else>
               <div class="alert alert-success"><b>Configurazione salvata</b></div>
               <p v-if="result.communicationMode === 'AP_MODE'">
-                Il MastroDevice si avvierà come Access Point <b>«{{ result.ssidAP }}»</b>:
+                Il {{ label }} si avvierà come Access Point <b>«{{ result.ssidAP }}»</b>:
                 collega il telefono a quella rete per comandarlo.
               </p>
-              <p v-else>Il MastroDevice si riavvia in modalità {{ result.communicationMode }}.</p>
+              <p v-else>Il {{ label }} si riavvia in modalità {{ result.communicationMode }}.</p>
             </template>
             <p class="note">Ora puoi scollegare il cavo.</p>
           </div>
@@ -166,17 +172,19 @@ import { App } from '@capacitor/app'
 import { Capacitor } from '@capacitor/core'
 import { Modal } from 'bootstrap'
 import SettingsForm from './SettingsForm.vue'
+import RemoteSettingsForm from './RemoteSettingsForm.vue'
 import WifiNetworksEditor from './WifiNetworksEditor.vue'
 import { useWelcome } from '../controllers/WelcomeController'
 import { prepareSettingsForSave, validateSettings } from '../models/SettingModel'
+import { prepareRemoteSettingsForSave, validateRemoteSettings } from '../models/RemoteSettingModel'
 import { renumber, validateWifiNetworks } from '../models/WifiNetworkModel'
 
-// Procedura di benvenuto: prima configurazione di un MastroDevice via cavo USB.
+// Procedura di benvenuto: configurazione di un MastroDevice o di un MastroRemote via cavo USB.
 // 'search-ip': a fine procedura, cerca il dispositivo all'IP che ha comunicato.
 const emit = defineEmits(['search-ip'])
 
 const welcome = useWelcome()
-const { step, status, error, settings, progress, result } = welcome
+const { step, status, error, settings, role, progress, result } = welcome
 
 const modalRef = ref(null)
 let modalInstance = null
@@ -189,23 +197,29 @@ const localError = ref('')
 // conferma dei permessi, richiesta ogni volta che si apre la procedura
 const consent = ref(false)
 
+// MastroRemote: stesso formato di getSettings ({ main_settings, joystick, wireless, espDevices })
+const remote = computed(() => role.value === 'MastroRemote') // lo dice la scheda
+const label = computed(() => (remote.value ? 'MastroRemote' : 'MastroDevice'))
+// impostazioni principali: nome, modalità e reti
+const mainOf = (s) => (remote.value ? s.main_settings : s)
+
 watch(settings, (read) => {
   if (!read) return
   const copy = () => JSON.parse(JSON.stringify(read))
   original.value = copy()
   form.value = copy()
-  form.value.wifiNetworks ??= []
+  mainOf(form.value).wifiNetworks ??= []
   localError.value = ''
 })
 
-const deviceName = computed(() => settings.value?.deviceName ?? '')
+const deviceName = computed(() => (settings.value ? mainOf(settings.value).deviceName : ''))
 const settingsError = computed(() => localError.value || error.value)
 
 // In Access Point le reti non si usano; in WiFi senza reti si ripiega in Access Point.
 const settingsWarning = computed(() => {
-  const s = form.value
-  if (!s) return ''
-  if (s.communicationMode === 'WIFI_MODE' && !s.wifiNetworks.length) return 'Nessuna rete Wi-Fi: il MastroDevice si avvierà come Access Point'
+  if (!form.value) return ''
+  const s = mainOf(form.value)
+  if (s.communicationMode === 'WIFI_MODE' && !s.wifiNetworks.length) return `Nessuna rete Wi-Fi: il ${label.value} si avvierà come Access Point`
   if (s.communicationMode === 'AP_MODE' && s.wifiNetworks.length)
     return 'In Access Point le reti Wi-Fi non vengono usate: per collegarlo a una rete scegli «WiFi» in Tipologia di comunicazione'
   return ''
@@ -218,8 +232,17 @@ watch(() => JSON.stringify(form.value), () => {
 })
 
 function onSave() {
+  // sulla copia: modificare il modulo cancellerebbe l'errore appena mostrato
+  if (remote.value) {
+    // si rimanda tutto, anche espDevices (invariato: si modifica dalla sua finestra)
+    const data = prepareRemoteSettingsForSave(form.value, original.value)
+    renumber(data.main_settings.wifiNetworks)
+    localError.value = validateRemoteSettings(data) ?? ''
+    if (!localError.value) welcome.save(data)
+    return
+  }
   const data = prepareSettingsForSave(form.value, original.value)
-  renumber(data.wifiNetworks) // sulla copia: modificare il modulo cancellerebbe l'errore appena mostrato
+  renumber(data.wifiNetworks)
   localError.value = validateWifiNetworks(data.wifiNetworks) ?? validateSettings(data) ?? ''
   if (!localError.value) welcome.save(data)
 }
@@ -266,7 +289,7 @@ function hide() {
 
 onMounted(() => {
   modalInstance = new Modal(modalRef.value, { backdrop: 'static' })
-  // chiudendo, se il MastroDevice è in prima configurazione riparte normale
+  // chiudendo, se il dispositivo è in prima configurazione riparte normale
   modalRef.value.addEventListener('hidden.bs.modal', () => {
     welcome.cancel()
     backListener?.then((l) => l.remove())

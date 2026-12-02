@@ -11,15 +11,17 @@
 //
 // - si entra solo all'avvio: per WELCOME_WINDOW_MS (al posto del vecchio delay(1000)) si ascolta la
 //   seriale e, se arriva una riga che inizia con "@welcome", si entra in benvenuto PRIMA di accendere
-//   LED, server, OTA, joystick e wireless. L'app riavvia la scheda (DTR/RTS) e manda "@welcome" di
-//   continuo finche' non riceve "@welcome ok";
+//   LED, server, OTA, joystick e wireless. L'app manda "@welcome" di continuo finche' non riceve "ok";
+// - a scheda gia' accesa "@welcome" fa rispondere "@welcome restarting {"role":"MastroDevice"}" e
+//   riavviare la scheda in benvenuto (flag in NVS, vale per un solo avvio, come la modalita' file);
 // - in benvenuto girano solo la seriale e, al salvataggio, il WiFi in STA per provare le reti;
 //   strisce e matrice restano spente, il LED di stato sulla scheda lampeggia (500 ms);
 // - si esce con il salvataggio (riavvio), con "@welcome exit" o dopo WELCOME_IDLE_TIMEOUT_MS senza
 //   comandi (riavvio normale, configurazione invariata).
 //
 // Protocollo: una riga per messaggio, "@welcome <evento> <json>" (il resto della seriale sono log).
-//   app -> @welcome                 dev -> @welcome ok {configurazione attuale, come getSettings}
+//   app -> @welcome                 dev -> @welcome ok {"role":"MastroDevice","settings":{configurazione, come getSettings}}
+//                                   (a scheda accesa: dev -> @welcome restarting {"role":"MastroDevice"}, riavvio, poi "ok")
 //   app -> @welcome save {config}   dev -> @welcome error {"message":"..."}   (non salvata, si resta qui)
 //                                   dev -> @welcome saved {"communicationMode":"..."}
 //                                   dev -> @welcome connecting {"ssid":"..."}  (una per rete provata)
@@ -41,6 +43,19 @@ struct WelcomeCallbacks
   // Controlla e salva la configurazione: "" se salvata (in saved), altrimenti l'errore
   std::function<String(const String &json, SettingsModel &saved)> save;
 };
+
+// Ruolo comunicato all'app (come "role" di getInfoHello): decide quale finestra mostrare
+static const char *WELCOME_ROLE = "MastroDevice";
+
+// Richiesta fatta a scheda accesa: true se era stata chiesta; la cancella (va chiamata all'avvio).
+bool welcomeConsumeRequest();
+
+// A scheda accesa: true se in seriale c'e' una riga "@welcome" (la consuma). Le altre righe che iniziano
+// con '@' vengono scartate; il resto resta per la lettura dei comandi.
+bool welcomeRuntimeRequest(Stream &serial);
+
+// Risponde "restarting" con il ruolo, salva la richiesta e riavvia: non ritorna.
+void welcomeRestartIntoWelcome(Stream &serial);
 
 // Ascolta la seriale per windowMs: true se arriva una riga che inizia con "@welcome".
 bool welcomeWaitRequest(Stream &serial, uint32_t windowMs = WELCOME_WINDOW_MS);

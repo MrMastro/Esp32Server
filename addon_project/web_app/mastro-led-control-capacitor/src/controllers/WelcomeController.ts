@@ -2,12 +2,21 @@ import { ref, shallowRef } from 'vue'
 import type { PluginListenerHandle } from '@capacitor/core'
 import UsbSerialService, { type UsbSerialDevice } from '../services/UsbSerialService'
 import type SettingsModel from '../models/SettingModel'
+import type RemoteSettingModel from '../models/RemoteSettingModel'
 
-// Procedura di benvenuto (prima configurazione via cavo USB), lato app.
-// Protocollo del firmware (src/welcome/WelcomeMode.h): righe "@welcome <evento> <json>".
-//   app: "@welcome" ripetuto dopo il riavvio della scheda   -> "ok" + configurazione attuale
-//   app: "@welcome save {configurazione}"                    -> "error" oppure "saved", "connecting"..., "result", "bye"
-//   app: "@welcome exit"                                     -> "bye" (riavvio senza modifiche)
+// Configurazione letta: MastroDevice (settings.json) o MastroRemote (stesso formato di getSettings)
+export type WelcomeSettings = SettingsModel | RemoteSettingModel
+export type WelcomeRole = 'MastroDevice' | 'MastroRemote'
+
+// Procedura di benvenuto ("Carica configurazione da USB"), lato app. Ogni scheda puo' avere l'uno o l'altro
+// firmware: e' la scheda a dire chi e'. Protocollo (src/welcome/WelcomeMode.h nei due firmware),
+// righe "@welcome <evento> <json>":
+//   app: "@welcome" ripetuto        -> "ok" {"role","settings"}
+//                                      oppure "restarting" {"role"}: si riavvia in prima configurazione, poi "ok"
+//   app: "@welcome save {settings}" -> "error" oppure "saved", "connecting"..., "result", "bye"
+//   app: "@welcome exit"            -> "bye" (riavvio senza modifiche)
+// L'app non riavvia la scheda: se la porta USB sparisce e ricompare (riavvio di una scheda con USB nativa)
+// la riapre.
 
 export type WelcomeStep = 'intro' | 'cable' | 'handshake' | 'settings' | 'saving' | 'done' | 'failed'
 
@@ -27,7 +36,10 @@ interface Message {
 
 const POLL_CABLE_MS = 1000
 const HELLO_EVERY_MS = 150
-const HANDSHAKE_TIMEOUT_MS = 12000
+// la scheda puo' essere ancora in avvio (attesa del monitor seriale, collegamento WiFi)
+const HANDSHAKE_TIMEOUT_MS = 30000
+const RESTART_TIMEOUT_MS = 20000 // dopo "restarting" o dopo aver riaperto la porta
+const MAX_RECONNECTS = 2
 const SAVE_TIMEOUT_MS = 10000
 const NETWORK_TIMEOUT_MS = 15000 // il firmware prova ogni rete al massimo per 10 s
 
@@ -42,6 +54,7 @@ export const parseWelcomeLine = (line: string): Message | null => {
 }
 
 class Cancelled extends Error {}
+class Disconnected extends Error {}
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -56,7 +69,8 @@ export const useWelcome = () => {
   const step = ref<WelcomeStep>('intro')
   const status = ref('') // cosa sta succedendo nel passo in corso
   const error = ref('') // motivo del fallimento, o configurazione rifiutata dal firmware
-  const settings = shallowRef<SettingsModel | null>(null) // letta dal dispositivo
+  const settings = shallowRef<WelcomeSettings | null>(null) // letta dal dispositivo
+  const role = ref<WelcomeRole | null>(null) // detto dalla scheda
   const progress = ref<string[]>([])
   const result = shallowRef<WelcomeResult | null>(null)
 
@@ -116,7 +130,7 @@ export const useWelcome = () => {
       }),
       await UsbSerialService.onDisconnected(() => {
         portOpen = false
-        rejectWaiter(new Error('Cavo scollegato: ricollegalo e ripeti la procedura.'))
+        rejectWaiter(new Disconnected('Cavo scollegato: ricollegalo e ripeti la procedura.'))
       }),
     ]
   }
@@ -154,8 +168,8 @@ export const useWelcome = () => {
     }
   }
 
-  // Manda "@welcome" di continuo finche' la scheda, riavviata, non risponde "ok".
-  const handshake = async (id: number) => {
+  // Manda "@welcome" di continuo finche' la scheda non risponde "ok" (con "restarting" in mezzo, se si riavvia).
+  const handshake = async (id: number, timeoutMs: number) => {
     let sending = true
     const sender = (async () => {
       while (sending && id === session && portOpen) {
@@ -168,12 +182,28 @@ export const useWelcome = () => {
       }
     })()
     try {
-      return await next(['ok'], HANDSHAKE_TIMEOUT_MS,
-        'Il MastroDevice non risponde. Controlla il cavo (deve essere un cavo dati, non solo di ricarica) e che il firmware supporti la procedura di benvenuto, poi riprova.')
+      let answer = await next(['ok', 'restarting'], timeoutMs,
+        'Il dispositivo non risponde. Controlla il cavo (deve essere un cavo dati, non solo di ricarica) e che il firmware supporti la configurazione via USB, poi riprova.')
+      if (answer.event === 'restarting') {
+        check(id)
+        role.value = answer.data?.role ?? 'MastroDevice'
+        status.value = `${role.value} trovato: si riavvia in prima configurazione…`
+        answer = await next(['ok'], RESTART_TIMEOUT_MS, `Il ${role.value} non è ripartito in prima configurazione: riprova.`)
+      }
+      return answer
     } finally {
       sending = false
       await sender
     }
+  }
+
+  // Aspetta il cavo e apre la porta (Android chiede il permesso se serve).
+  const connect = async (id: number) => {
+    const device = await waitCable(id)
+    status.value = 'Cavo collegato: se Android lo chiede, consenti l\'accesso al dispositivo USB'
+    await UsbSerialService.open(device.deviceId)
+    portOpen = true
+    check(id)
   }
 
   const start = async () => {
@@ -182,25 +212,37 @@ export const useWelcome = () => {
     progress.value = []
     result.value = null
     settings.value = null
+    role.value = null
     queue = []
     step.value = 'cable'
     status.value = 'In attesa del cavo…'
     try {
       if (!UsbSerialService.available()) throw new Error('La procedura via cavo funziona solo nell\'app Android.')
       await attachListeners()
-      const device = await waitCable(id)
-      status.value = 'Cavo collegato: se Android lo chiede, consenti l\'accesso al dispositivo USB'
-      await UsbSerialService.open(device.deviceId)
-      portOpen = true
-      check(id)
+      await connect(id)
       step.value = 'handshake'
-      status.value = 'Riavvio il MastroDevice in modalità prima configurazione…'
-      queue = []
-      await UsbSerialService.reset()
-      status.value = 'In attesa della risposta del MastroDevice…'
-      const ok = await handshake(id)
+      let ok: Message
+      for (let reconnects = 0; ; reconnects++) {
+        status.value = 'In attesa della risposta del dispositivo (se si sta accendendo può volerci qualche secondo)…'
+        try {
+          queue = []
+          ok = await handshake(id, reconnects ? RESTART_TIMEOUT_MS : HANDSHAKE_TIMEOUT_MS)
+          break
+        } catch (e) {
+          // la porta USB e' sparita: scheda con USB nativa che si riavvia (o cavo staccato)
+          if (!(e instanceof Disconnected) || reconnects >= MAX_RECONNECTS) throw e
+          check(id)
+          await closePort()
+          status.value = 'Il dispositivo si sta riavviando: lo ricollego (Android potrebbe chiedere di nuovo l\'accesso USB)…'
+          await sleep(500)
+          await connect(id)
+        }
+      }
       check(id)
-      settings.value = ok.data as SettingsModel
+      // firmware senza "role" (prime versioni del MastroDevice): la configurazione e' tutto il messaggio
+      const data = ok.data?.settings ?? ok.data
+      role.value = ok.data?.role ?? ('main_settings' in data ? 'MastroRemote' : 'MastroDevice')
+      settings.value = data as WelcomeSettings
       step.value = 'settings'
     } catch (e) {
       if (e instanceof Cancelled || id !== session) return
@@ -210,7 +252,7 @@ export const useWelcome = () => {
   }
 
   // Invia la configurazione; se il firmware la rifiuta si torna alle impostazioni con l'errore.
-  const save = async (data: SettingsModel) => {
+  const save = async (data: WelcomeSettings) => {
     const id = session
     error.value = ''
     progress.value = ['Invio la configurazione…']
@@ -218,16 +260,16 @@ export const useWelcome = () => {
     try {
       queue = []
       await UsbSerialService.write(`@welcome save ${JSON.stringify(data)}\n`)
-      const answer = await next(['saved', 'error'], SAVE_TIMEOUT_MS, 'Il MastroDevice non ha confermato il salvataggio: ripeti la procedura.')
+      const answer = await next(['saved', 'error'], SAVE_TIMEOUT_MS, 'Il dispositivo non ha confermato il salvataggio: ripeti la procedura.')
       check(id)
       if (answer.event === 'error') {
-        error.value = answer.data?.message ?? 'Configurazione rifiutata dal MastroDevice'
+        error.value = answer.data?.message ?? 'Configurazione rifiutata dal dispositivo'
         step.value = 'settings'
         return
       }
-      progress.value = [...progress.value, 'Configurazione salvata sul MastroDevice']
+      progress.value = [...progress.value, 'Configurazione salvata sul dispositivo']
       for (;;) {
-        const message = await next(['connecting', 'result'], NETWORK_TIMEOUT_MS, 'Il MastroDevice non ha comunicato l\'esito della connessione.')
+        const message = await next(['connecting', 'result'], NETWORK_TIMEOUT_MS, 'Il dispositivo non ha comunicato l\'esito della connessione.')
         check(id)
         if (message.event === 'connecting') {
           progress.value = [...progress.value, `Provo la rete «${message.data?.ssid ?? ''}»…`]
@@ -265,5 +307,5 @@ export const useWelcome = () => {
     error.value = ''
   }
 
-  return { step, status, error, settings, progress, result, start, save, cancel }
+  return { step, status, error, settings, role, progress, result, start, save, cancel }
 }
