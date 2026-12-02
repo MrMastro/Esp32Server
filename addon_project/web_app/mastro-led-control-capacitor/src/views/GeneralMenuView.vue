@@ -45,7 +45,7 @@ import { version } from '../../package.json'
 // Impostazioni generali dell'app: un menu, e le sue pagine nella stessa finestra.
 const props = defineProps({ connections: { type: Array, default: () => [] } })
 
-const TITLES = { menu: 'Impostazioni', add: 'Carica configurazione da USB', memory: 'Preset in memoria', info: 'Info' }
+const TITLES = { menu: 'Impostazioni', add: 'Configura dispositivo via USB', memory: 'Preset in memoria', info: 'Info' }
 
 // 'add-device': apre la procedura di benvenuto (prima configurazione via cavo USB)
 const emit = defineEmits(['add-device'])
@@ -59,7 +59,7 @@ const memoryCount = ref(0)
 const app = ref({ name: 'LedEspert', id: '', version, build: '' })
 
 const items = computed(() => [
-  { page: 'add', color: '#f0a020', text: 'Configura il dispositivo via cavo USB (ideale per la prima configurazione)', icon: 'M12 5v14M5 12h14',
+  { page: 'add', color: '#f0a020', text: 'Prima configurazione o modifica delle impostazioni tramite cavo USB', icon: 'M12 5v14M5 12h14',
     action: async () => { await hide(); emit('add-device') } },
   { page: 'memory', color: '#2f8cff', text: memoryCount.value === 1 ? '1 salvataggio sul telefono' : `${memoryCount.value} salvataggi sul telefono`,
     icon: 'M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4zM19 16v4M17 18h4' },

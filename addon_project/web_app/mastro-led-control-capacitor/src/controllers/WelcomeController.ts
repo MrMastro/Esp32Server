@@ -8,7 +8,7 @@ import type RemoteSettingModel from '../models/RemoteSettingModel'
 export type WelcomeSettings = SettingsModel | RemoteSettingModel
 export type WelcomeRole = 'MastroDevice' | 'MastroRemote'
 
-// Procedura di benvenuto ("Carica configurazione da USB"), lato app. Ogni scheda puo' avere l'uno o l'altro
+// Procedura di benvenuto ("Configura dispositivo via USB"), lato app. Ogni scheda puo' avere l'uno o l'altro
 // firmware: e' la scheda a dire chi e'. Protocollo (src/welcome/WelcomeMode.h nei due firmware),
 // righe "@welcome <evento> <json>":
 //   app: "@welcome" ripetuto        -> "ok" {"role","settings"}

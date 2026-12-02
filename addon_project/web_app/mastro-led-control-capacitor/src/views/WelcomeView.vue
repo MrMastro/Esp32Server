@@ -1,10 +1,10 @@
 <template>
-  <div ref="modalRef" class="modal fade" role="dialog" tabindex="-1" aria-label="Carica configurazione da USB">
+  <div ref="modalRef" class="modal fade" role="dialog" tabindex="-1" aria-label="Configura dispositivo via USB">
     <div class="modal-dialog modal-dialog-scrollable" role="document">
       <div class="modal-content">
         <div class="modal-header d-flex flex-column" style="text-align: center; position: relative;">
           <button class="btn-close" type="button" aria-label="Chiudi" @click="hide"></button>
-          <h1 class="modal-title">Carica configurazione da USB</h1>
+          <h1 class="modal-title">Configura dispositivo via USB</h1>
           <small v-if="deviceName && step !== 'intro'">{{ deviceName }}</small>
         </div>
 
