@@ -436,12 +436,16 @@ defineExpose({ show, hide })
   flex-wrap: nowrap;
   justify-content: center;
 }
+/* stessa larghezza; se il testo non ci sta va a capo dentro il pulsante, senza uscire */
 .modal-footer.one-row .btn {
-  flex: 0 1 auto;
+  flex: 1 1 0;
   min-width: 0;
-  padding-inline: 0.7rem;
+  max-width: 12rem;
+  padding-inline: 0.6rem;
   font-size: 0.9rem;
-  white-space: nowrap;
+  line-height: 1.2;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .note {
   font-size: 13px;
