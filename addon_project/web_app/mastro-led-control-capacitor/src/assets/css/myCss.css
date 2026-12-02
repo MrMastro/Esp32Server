@@ -185,3 +185,39 @@
     padding: 12px;
   }
 }
+
+/* Android 15+ disegna l'app sotto la barra di stato e i pulsanti di navigazione (edge-to-edge):
+   lo spazio delle barre arriva da env(safe-area-inset-*), 0 sui telefoni che non lo fanno. */
+.bodyContainers.clean-form.dark {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+/* finestre Bootstrap: restano tra le due barre */
+.modal {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* fasce scure fisse dietro le barre di sistema: scorrendo, il contenuto non ci passa sotto
+   (sotto le finestre Bootstrap, che hanno z-index 1050 e il loro margine) */
+body::before,
+body::after {
+  content: '';
+  position: fixed;
+  left: 0;
+  right: 0;
+  z-index: 1040;
+  background: var(--bs-dark, #212529);
+  pointer-events: none;
+}
+body::before {
+  top: 0;
+  height: env(safe-area-inset-top, 0px);
+}
+body::after {
+  bottom: 0;
+  height: env(safe-area-inset-bottom, 0px);
+}
