@@ -15,7 +15,11 @@
       "urlFilter": "http://localhost:5173/*",
       "restart": false,
       "timeout": 30000,
-      "preLaunchTask": "Prepara telefono"
+      "preLaunchTask": "Prepara telefono",
+      "resolveSourceMapLocations": [
+        "${workspaceFolder}/**",
+        "!**/node_modules/**"
+      ]
     },
     {
       "name": "PC (Chrome)",
@@ -31,7 +35,11 @@
       "runtimeArgs": [
         "--window-size=430,900"
       ],
-      "preLaunchTask": "Vite"
+      "preLaunchTask": "Vite",
+      "resolveSourceMapLocations": [
+        "${workspaceFolder}/**",
+        "!**/node_modules/**"
+      ]
     }
   ]
 }
