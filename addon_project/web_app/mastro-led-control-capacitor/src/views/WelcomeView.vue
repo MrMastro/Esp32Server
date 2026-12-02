@@ -176,7 +176,7 @@
           <div v-if="settingsError" class="alert alert-danger mx-3 mb-2 py-2" role="alert">{{ settingsError }}</div>
         </template>
 
-        <div class="modal-footer" :class="{ 'one-row': step === 'intro' || (step === 'done' && firstSetup && reach === 'ok') }">
+        <div class="modal-footer" :class="{ 'one-row': step === 'intro' || step === 'settings' ||(step === 'done' && firstSetup && reach === 'ok') }">
           <template v-if="step === 'intro'">
             <button class="btn btn-primary" type="button" :disabled="!consent" @click="start(true)">Prima configurazione</button>
             <button class="btn btn-outline-primary" type="button" :disabled="!consent" @click="start(false)">Modifica impostazioni</button>
