@@ -19,3 +19,6 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# usb-serial-for-android: i driver si trovano per riflessione (procedura di benvenuto)
+-keep class com.hoho.android.usbserial.driver.** { *; }

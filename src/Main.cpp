@@ -204,6 +204,31 @@ void initServices(HardwareSerial *serialPointer)
   servicesCollector.getService("LedService")->attachPin({ledPin});
 }
 
+// Procedura di benvenuto ("@welcome" sulla seriale nel primo secondo): l'App Android legge e
+// riscrive tutta la configurazione via seriale. Strisce spente, LED di stato lampeggiante,
+// nessun server/OTA/joystick/wireless. Vedi welcome/WelcomeMode.h
+static void runWelcomeMode()
+{
+  serialService.logInfoln("Welcome procedure (first configuration via serial)", "MAIN");
+  WelcomeCallbacks callbacks;
+  callbacks.currentSettings = []() { return settingService.getSettings().toJson(); };
+  // stessi controlli di saveSettings via HTTP
+  callbacks.save = [](const String &json, SettingsModel &saved) -> String
+  {
+    SettingsModel model;
+    if (!model.fromJson(json))
+      return String("Errore Serializzazione");
+    String error = validateSettings(model);
+    if (!error.isEmpty())
+      return error;
+    if (!settingService.saveSettings(SETTINGS_FILE_LOCATION_PATH, model))
+      return String("Errore di salvataggio");
+    saved = model;
+    return String();
+  };
+  welcomeModeRun(Serial, callbacks, ledPin);
+}
+
 // Modalita' file (comandi microsd / fileremote): solo WiFi + WebDAV sulla flash + seriale + comandi ritardati.
 // Il LED di stato resta acceso fisso per riconoscerla senza seriale.
 static void runFileMode()
@@ -217,6 +242,8 @@ static void runFileMode()
 
 void setup(void)
 {
+  // la procedura di benvenuto riceve la configurazione intera in una riga (fino a qualche KB)
+  Serial.setRxBufferSize(WELCOME_SERIAL_RX_BUFFER);
   Serial.begin(115200);
   // richiesta di modalita' file (microsd / fileremote): letta e cancellata subito, vale per un solo avvio
   bool fileModeRequested = fileModeConsumeRequest();
@@ -227,11 +254,19 @@ void setup(void)
   initServices(&Serial);
   delay(10);
 
-  delay(1000);
+  // Al posto del vecchio delay(1000): per 1 s si ascolta la seriale e, se arriva "@welcome",
+  // si entra nella procedura di benvenuto (prima configurazione) prima di accendere i LED
+  bool welcomeRequested = welcomeWaitRequest(Serial, WELCOME_WINDOW_MS);
 
   Serial.println("");
   Serial.println("Load settings:");
   Serial.println(s.toJson());
+
+  if (welcomeRequested)
+  {
+    runWelcomeMode();
+    return; // non arriva mai qui: la procedura finisce sempre con un riavvio
+  }
 
   if (fileModeRequested)
   {

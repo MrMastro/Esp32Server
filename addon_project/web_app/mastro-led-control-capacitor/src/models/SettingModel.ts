@@ -42,6 +42,37 @@ export default interface SettingsModel {
   joystickSettings?: JoystickSettings
 }
 
+// Come usePhysicalJoystick() del firmware: il telecomando wireless disattiva il joystick fisico.
+export const usesPhysicalJoystick = (s: SettingsModel) => {
+  const joystick = s.joystickSettings
+  return !!joystick && joystick.enableJoystick && !joystick.remoteControlWireless
+}
+
+// enableJoystick abilita tutto il joystick, anche il telecomando wireless: la scelta del telecomando
+// si conserva, riabilitando il joystick torna quella di prima.
+export const usesWirelessJoystick = (s: SettingsModel) => {
+  const joystick = s.joystickSettings
+  return !!joystick && joystick.enableJoystick && joystick.remoteControlWireless
+}
+
+// I firmware precedenti alla lista delle reti WiFi ignorano enableJoystick se il telecomando è attivo.
+export const ignoresEnableJoystick = (s: SettingsModel) => !s.wifiNetworks
+
+// Copia da inviare al firmware: i campi del joystick disattivati e lasciati non validi tornano al valore letto.
+export const prepareSettingsForSave = (form: SettingsModel, original: SettingsModel): SettingsModel => {
+  const settings: SettingsModel = JSON.parse(JSON.stringify(form))
+  const joystick = settings.joystickSettings
+  if (joystick) {
+    const before = original.joystickSettings as unknown as Record<string, number> | undefined
+    const values = joystick as unknown as Record<string, number>
+    const disabled = [...(usesPhysicalJoystick(form) ? [] : ['pinSwitch', 'pinAnalogX', 'pinAnalogY']), ...(joystick.enableJoystick ? [] : ['wirelessSessionTimeoutS'])]
+    disabled.filter((key) => !Number.isInteger(values[key])).forEach((key) => { values[key] = before?.[key] as number })
+    // per disattivare tutto va spento anche il telecomando
+    if (ignoresEnableJoystick(settings)) joystick.remoteControlWireless = usesWirelessJoystick(form)
+  }
+  return settings
+}
+
 const MIN_WIRELESS_TIMEOUT_S = 5
 
 // Controlli sui valori prima dell'invio: null se va tutto bene. I primi sono gli stessi del firmware (validators.cpp).

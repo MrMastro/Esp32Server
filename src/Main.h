@@ -25,6 +25,7 @@
 #include "routes/Routes.h"
 #include "wireless/WirelessReceiver.h"
 #include "fileMode/FileMode.h"
+#include "welcome/WelcomeMode.h"
 
 void setup_communication(SettingsModel sm);
 void initServices(HardwareSerial* serialPointer);

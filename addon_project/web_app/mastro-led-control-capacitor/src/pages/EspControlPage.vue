@@ -54,7 +54,8 @@
       <EspDevicesView ref="devicesViewRef" :known-devices="knownDevices" :password-of="passwordOf" @save="saveDevices" />
       <EffectsView ref="effectsViewRef" :send-preview="preview" @save="saveEffects" />
       <LoginView ref="loginViewRef" @login="onLogin" />
-      <GeneralMenuView ref="menuViewRef" :connections="connections" />
+      <GeneralMenuView ref="menuViewRef" :connections="connections" @add-device="onAddDevice" />
+      <WelcomeView ref="welcomeViewRef" @search-ip="onAdvancedSearch" />
       <WaitView ref="waitViewRef" />
       <AlertMessageView ref="alertViewRef" />
   
@@ -82,6 +83,7 @@ import EffectsView from '../views/EffectsView.vue'
 import EspDevicesView from '../views/EspDevicesView.vue'
 import LoginView from '../views/LoginView.vue'
 import GeneralMenuView from '../views/GeneralMenuView.vue'
+import WelcomeView from '../views/WelcomeView.vue'
 import WaitView from '../views/WaitView.vue'
 import AlertMessageView from '../views/AlertMessageView.vue'
 import FooterView from '../views/FooterView.vue'
@@ -99,6 +101,7 @@ const settingsViewOf = (device) => (isRemote(device) ? remoteSettingsViewRef : s
 const loginViewRef = ref(null);
 const waitViewRef = ref(null);
 const menuViewRef = ref(null);
+const welcomeViewRef = ref(null);
 const alertViewRef = ref(null);
 
 const esp32 = useEsp32Connections({
@@ -152,6 +155,8 @@ const onManageWifi = async (device) => {
 const onSaveSettings = (device, settings) => save(device, settings);
 // Impostazioni generali dell'app: quelle di un dispositivo si aprono dalla sua riga.
 const onOpenSettings = () => menuViewRef.value?.show();
+// Procedura di benvenuto: prima configurazione di un MastroDevice via cavo USB.
+const onAddDevice = () => welcomeViewRef.value?.show();
 
 const onUpdateEffects = () => updateEffects();
 const onSendEffect = (model) => startEffect(model);

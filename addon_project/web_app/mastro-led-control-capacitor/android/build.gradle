@@ -21,6 +21,8 @@ allprojects {
     repositories {
         google()
         mavenCentral()
+        // usb-serial-for-android (seriale USB della procedura di benvenuto)
+        maven { url 'https://jitpack.io' }
     }
 }
 

@@ -14,7 +14,7 @@
 
         <div class="content modal-body">
           <nav v-if="page === 'menu'" class="items">
-            <button v-for="item in items" :key="item.page" class="item" type="button" :data-page="item.page" @click="page = item.page">
+            <button v-for="item in items" :key="item.page" class="item" type="button" :data-page="item.page" @click="item.action ? item.action() : (page = item.page)">
               <span class="badge" :style="{ background: item.color }"><svg viewBox="0 0 24 24"><path :d="item.icon" /></svg></span>
               <span class="texts"><b>{{ TITLES[item.page] }}</b><small>{{ item.text }}</small></span>
               <svg class="go" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" /></svg>
@@ -45,7 +45,10 @@ import { version } from '../../package.json'
 // Impostazioni generali dell'app: un menu, e le sue pagine nella stessa finestra.
 const props = defineProps({ connections: { type: Array, default: () => [] } })
 
-const TITLES = { menu: 'Impostazioni', memory: 'Preset in memoria', info: 'Info' }
+const TITLES = { menu: 'Impostazioni', add: 'Carica configurazione da USB', memory: 'Preset in memoria', info: 'Info' }
+
+// 'add-device': apre la procedura di benvenuto (prima configurazione via cavo USB)
+const emit = defineEmits(['add-device'])
 
 const modalRef = ref(null)
 let modalInstance = null
@@ -56,6 +59,8 @@ const memoryCount = ref(0)
 const app = ref({ name: 'LedEspert', id: '', version, build: '' })
 
 const items = computed(() => [
+  { page: 'add', color: '#f0a020', text: 'Configura il dispositivo via cavo USB (ideale per la prima configurazione)', icon: 'M12 5v14M5 12h14',
+    action: async () => { await hide(); emit('add-device') } },
   { page: 'memory', color: '#2f8cff', text: memoryCount.value === 1 ? '1 salvataggio sul telefono' : `${memoryCount.value} salvataggi sul telefono`,
     icon: 'M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4zM19 16v4M17 18h4' },
   { page: 'info', color: '#1fae68', text: `Versione ${app.value.version}`, icon: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18M12 11v5.5M12 7.5v.1' },
@@ -94,8 +99,10 @@ function show() {
   modalInstance?.show()
 }
 
+// Si risolve a transizione finita, così la modale successiva non si sovrappone.
 function hide() {
   modalInstance?.hide()
+  return new Promise((resolve) => setTimeout(resolve, 350))
 }
 
 onMounted(() => {
