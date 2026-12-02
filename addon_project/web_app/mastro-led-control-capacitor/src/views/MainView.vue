@@ -84,7 +84,7 @@
       </div>
     </div>
 
-    <div id="ContainAction-5" class="d-lg-flex justify-content-center align-items-center">
+    <div id="ContainAction-5" class="d-lg-flex justify-content-center align-items-center hidden">
       <div class="dropdown d-inline btn-black btn-dark">
         <button class="btn btn-dark dropdown-toggle btn-black btn-primary dark" aria-expanded="false" data-bs-toggle="dropdown" type="button">Gestisci Effetto Iniziale</button>
         <div class="dropdown-menu">
