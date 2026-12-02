@@ -11,6 +11,7 @@
           </span>
           <span>Mastro Connecting 2</span>
         </a>
+        <!-- nascosto: menu a tendina con il pulsante "Impostazioni", sostituito dal pulsante qui sotto
         <button class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navcol-3">
           <span class="visually-hidden">Toggle navigation</span>
           <span class="navbar-toggler-icon"></span>
@@ -23,23 +24,19 @@
             @click="onOpen"
           >Impostazioni</a>
         </div>
+        -->
+        <!-- stesso aspetto del pulsante del menu, ma apre subito le impostazioni (visibile anche su schermi larghi) -->
+        <button v-if="showSettingsButton" class="navbar-toggler d-block" type="button" aria-label="Impostazioni" @click="emit('open-settings')">
+          <span class="navbar-toggler-icon"></span>
+        </button>
       </div>
     </nav>
   </div>
 </template>
 
 <script setup>
-import { Collapse } from 'bootstrap'
-
 defineProps({
   showSettingsButton: { type: Boolean, default: true },
 })
 const emit = defineEmits(['open-settings'])
-
-// su schermi stretti il menu a tendina si richiude
-function onOpen() {
-  const menu = document.querySelector('#navcol-3.show')
-  if (menu) Collapse.getOrCreateInstance(menu).hide()
-  emit('open-settings')
-}
 </script>

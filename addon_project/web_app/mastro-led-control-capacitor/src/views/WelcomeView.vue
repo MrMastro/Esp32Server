@@ -19,27 +19,12 @@
             <h4>Cosa serve</h4>
             <ul>
               <li>Un <b>cavo USB dati</b> (non solo di ricarica) tra telefono e dispositivo: USB-C ↔ micro-USB/USB-C, oppure un adattatore <b>OTG</b>.</li>
-              <li>Il dispositivo può essere alimentato anche solo dal telefono: durante la procedura le strisce di un MastroDevice <b>restano spente</b> (lampeggia solo il LED sulla scheda).</li>
-            </ul>
-
-            <h4>Permessi del telefono</h4>
-            <ul>
               <li>
-                <b>Accesso al dispositivo USB</b>: quando colleghi il cavo Android chiede
-                <i>«Consentire a LedEspert di accedere a USB Serial?»</i>. Tocca <b>OK</b>.
-                Se spunti «Apri sempre…» non te lo chiederà più per quel dispositivo.
+                Il cavo va nella <b>porta USB dati della scheda ESP32</b>, quella da cui la scheda comunica e si programma,
+                non in un connettore di sola alimentazione. Se la scheda ha due porte USB e il dispositivo non risponde, prova l'altra.
               </li>
-              <li>
-                <b>OTG</b>: su alcuni telefoni (per esempio Xiaomi, OPPO, Realme) va attivato nelle Impostazioni,
-                di solito in «Impostazioni aggiuntive → OTG». Se dopo aver collegato il cavo non succede nulla, controlla lì.
-              </li>
-              <li>Nessun altro permesso: l'app non usa posizione, Wi-Fi o Bluetooth per questa procedura.</li>
+              <li>Il dispositivo è alimentato dal telefono: durante la procedura le strisce di un MastroDevice <b>restano spente</b>.</li>
             </ul>
-            <!-- la richiesta di Android compare solo a cavo collegato: qui si conferma prima di collegarlo -->
-            <label class="consent">
-              <input v-model="consent" type="checkbox" />
-              <span>Ho letto i permessi: quando collegherò il cavo consentirò a LedEspert l'accesso al dispositivo USB.</span>
-            </label>
 
             <h4>Come funziona</h4>
             <p>Tocca uno dei due pulsanti e collega il cavo: l'app mette il dispositivo in <b>prima configurazione</b> e legge le sue impostazioni.</p>
@@ -54,6 +39,100 @@
               </li>
             </ul>
             <p class="note">Se annulli, il dispositivo si riavvia normalmente senza modifiche.</p>
+
+            <h4>Permessi del telefono</h4>
+            <ul>
+              <li>
+                <b>Accesso al dispositivo USB</b>: quando colleghi il cavo Android chiede
+                <i>«Consentire a LedEspert di accedere a USB Serial?»</i>. Tocca <b>OK</b>.
+                Se spunti «Apri sempre…» non te lo chiederà più per quel dispositivo.
+              </li>
+              <li>
+                <b>OTG</b>: su alcuni telefoni (per esempio Xiaomi, OPPO, Realme) va attivato nelle Impostazioni,
+                di solito in «Impostazioni aggiuntive → OTG». Se dopo aver collegato il cavo non succede nulla, controlla lì.
+              </li>
+              <li>Nessun altro permesso: l'app non usa posizione, Wi-Fi o Bluetooth per questa procedura.</li>
+            </ul>
+            <!-- avviso di sicurezza: il dispositivo va alimentato solo dal telefono -->
+            <div class="power-warning" role="alert">
+              <h4>⚠️ Importante: alimenta il dispositivo solo dal telefono</h4>
+              <p>
+                L'alimentazione deve arrivare da <b>una e una sola fonte</b>, altrimenti la scheda, il telefono o l'alimentatore
+                possono danneggiarsi. Durante la procedura quella fonte è il <b>telefono</b>.
+              </p>
+              <p>
+                <b>Stacca la spina</b> dell'alimentatore delle strisce LED e scollega batterie, power bank, caricatori, PC e altri cavi USB.
+              </p>
+              <p class="mb-0">
+                La procedura si esegue sotto la <b>responsabilità dell'utente</b>: lo sviluppatore di LedEspert non risponde
+                di danni a persone o cose derivanti dal mancato rispetto di queste indicazioni o da un uso improprio
+                di cavi, adattatori e dispositivi.
+              </p>
+            </div>
+            <!-- disegno: collegamento giusto (solo telefono) e sbagliato (alimentazione esterna in più) -->
+            <div class="wiring">
+              <figure class="wiring-case ok">
+                <figcaption>✅ Così: solo il telefono, nella porta USB dati della scheda ESP32</figcaption>
+                <svg viewBox="0 0 400 124" role="img" aria-label="Telefono collegato con il solo cavo USB alla porta USB dati della scheda ESP32">
+                  <g class="draw">
+                    <rect x="20" y="20" width="44" height="80" rx="7" />
+                    <rect x="25" y="28" width="34" height="58" rx="2" />
+                    <circle cx="42" cy="93" r="2" />
+                    <path d="M42 100v8h0M42 108H120q10 0 10-10V72h71" />
+                    <rect x="182" y="40" width="104" height="64" rx="5" />
+                    <rect x="214" y="54" width="40" height="36" rx="2" />
+                    <path d="M222 54v-5M234 54v-5M246 54v-5M222 90v5M234 90v5M246 90v5" />
+                    <path d="M207 18v44" class="pointer" />
+                  </g>
+                  <rect x="201" y="64" width="13" height="16" rx="2" class="port" />
+                  <text x="234" y="76" class="chip">ESP32</text>
+                  <text x="207" y="13" class="lbl port-text">porta USB dati</text>
+                  <text x="120" y="62" class="lbl">cavo USB dati</text>
+                  <text x="42" y="13" class="lbl">Telefono</text>
+                  <text x="234" y="120" class="lbl">Scheda ESP32</text>
+                  <g class="mark">
+                    <circle cx="350" cy="72" r="22" />
+                    <path d="M339 72l8 8l15-16" />
+                  </g>
+                </svg>
+              </figure>
+              <figure class="wiring-case ko">
+                <figcaption>❌ Mai: nessun'altra alimentazione insieme al telefono</figcaption>
+                <svg viewBox="0 0 400 124" role="img" aria-label="Sbagliato: scheda ESP32 collegata al telefono e anche a un alimentatore">
+                  <g class="draw">
+                    <rect x="20" y="20" width="44" height="80" rx="7" />
+                    <rect x="25" y="28" width="34" height="58" rx="2" />
+                    <circle cx="42" cy="93" r="2" />
+                    <path d="M42 100v8h0M42 108H120q10 0 10-10V72h71" />
+                    <rect x="182" y="40" width="104" height="64" rx="5" />
+                    <rect x="214" y="54" width="40" height="36" rx="2" />
+                    <path d="M222 54v-5M234 54v-5M246 54v-5M222 90v5M234 90v5M246 90v5" />
+                  </g>
+                  <rect x="201" y="64" width="13" height="16" rx="2" class="port" />
+                  <text x="234" y="76" class="chip">ESP32</text>
+                  <text x="42" y="13" class="lbl">Telefono</text>
+                  <text x="234" y="120" class="lbl">Scheda ESP32</text>
+                  <!-- alimentazione esterna, barrata -->
+                  <g class="draw bad">
+                    <path d="M286 72h40" />
+                    <rect x="326" y="50" width="42" height="44" rx="5" />
+                    <path d="M368 64h12M368 80h12" />
+                  </g>
+                  <text x="347" y="76" class="lbl bad-text">5V</text>
+                  <text x="350" y="120" class="lbl bad-text">Alimentatore</text>
+                  <g class="mark">
+                    <path d="M292 58l28 28M320 58l-28 28" />
+                  </g>
+                </svg>
+              </figure>
+            </div>
+            <label class="consent">
+              <input v-model="consent" type="checkbox" />
+              <span>
+                Ho letto l'avviso: il dispositivo è scollegato da ogni altra alimentazione, lo collegherò solo al telefono
+                e mi assumo la responsabilità dell'operazione.
+              </span>
+            </label>
           </div>
 
           <!-- 2. cavo e aggancio -->
@@ -245,7 +324,7 @@ let backListener = null
 const form = ref(null)
 const original = ref(null)
 const localError = ref('')
-// conferma dei permessi, richiesta ogni volta che si apre la procedura
+// conferma: dispositivo collegato solo al telefono, richiesta ogni volta che si apre la procedura
 const consent = ref(false)
 // Prima configurazione: solo reti Wi-Fi, poi verifica che l'app raggiunga il dispositivo via rete
 const firstSetup = ref(false)
@@ -414,13 +493,106 @@ defineExpose({ show, hide })
 .guide li {
   margin-bottom: 6px;
 }
+.power-warning {
+  margin: 16px 0 10px;
+  padding: 12px 14px;
+  border: 2px solid var(--bs-danger);
+  border-radius: 10px;
+  background: rgba(var(--bs-danger-rgb), 0.12);
+  text-align: left;
+}
+.power-warning h4 {
+  margin: 0 0 8px;
+  color: var(--bs-danger);
+  font-weight: 700;
+}
+.power-warning p {
+  margin-bottom: 6px;
+}
+.wiring {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0 0 10px;
+}
+.wiring-case {
+  margin: 0;
+  padding: 8px 10px 6px;
+  border: 2px solid var(--case-color);
+  border-radius: 10px;
+}
+.wiring-case.ok {
+  --case-color: var(--bs-success);
+}
+.wiring-case.ko {
+  --case-color: var(--bs-danger);
+}
+.wiring-case figcaption {
+  margin-bottom: 4px;
+  color: var(--case-color);
+  font-weight: 700;
+}
+.wiring-case svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.wiring-case .draw {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.wiring-case .draw .pointer {
+  stroke-width: 1.5;
+  stroke-dasharray: 3 3;
+}
+/* porta USB dati della scheda, evidenziata */
+.wiring-case .port {
+  fill: var(--bs-success);
+  stroke: currentColor;
+  stroke-width: 2;
+}
+.wiring-case text.port-text {
+  fill: var(--bs-success);
+  font-weight: 700;
+}
+.wiring-case .draw.bad {
+  stroke: var(--bs-danger);
+  stroke-dasharray: 6 4;
+}
+.wiring-case text {
+  fill: currentColor;
+  font-size: 13px;
+  text-anchor: middle;
+}
+.wiring-case text.chip {
+  font-size: 11px;
+  font-weight: 700;
+}
+.wiring-case text.bad-text {
+  fill: var(--bs-danger);
+  font-weight: 700;
+}
+.wiring-case .mark {
+  fill: none;
+  stroke: var(--case-color);
+  stroke-width: 6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.wiring-note {
+  margin: 4px 0 0;
+  font-size: 13px;
+}
 .consent {
   display: flex;
   gap: 10px;
   align-items: flex-start;
   margin: 4px 0 8px;
   padding: 10px 12px;
-  border: 1px solid var(--bs-warning);
+  border: 1px solid var(--bs-danger);
   border-radius: 10px;
   font-weight: 600;
   text-align: left;
