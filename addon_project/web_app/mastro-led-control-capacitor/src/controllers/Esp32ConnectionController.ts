@@ -108,5 +108,14 @@ export const useEsp32Connections = (ui: ControllerUi) => {
   // Attende il riavvio del dispositivo e ne aggiorna i dati (nome compreso): false se non torna online.
   const waitReboot = (device: Esp32Model, maxMs?: number) => service.waitReboot(device, maxMs)
 
-  return { connections, search, advancedSearch, updateStatus, updateStatusInBackground, toggle, run, notify, getActive, setOnline, waitReboot }
+  // Prima configurazione via cavo: il dispositivo è raggiungibile dall'app sulla rete locale?
+  // Senza finestra di attesa (la procedura ha la sua). null se non risponde entro maxMs.
+  const findConfigured = async (ip: string, mac: string, maxMs = 40000) => {
+    if (!(await LocalNetworkService.ensurePermission())) return null
+    const device = await service.findConfiguredDevice(ip, mac, maxMs)
+    connections.value = load()
+    return device
+  }
+
+  return { connections, search, advancedSearch, updateStatus, updateStatusInBackground, toggle, run, notify, getActive, setOnline, waitReboot, findConfigured }
 }

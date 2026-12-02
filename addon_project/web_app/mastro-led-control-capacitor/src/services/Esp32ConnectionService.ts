@@ -194,6 +194,33 @@ export default class Esp32ConnectionService {
         return info !== null;
     }
 
+    // Dopo la prima configurazione via cavo: aspetta che il dispositivo risponda all'IP che ha comunicato
+    // (con il suo MAC) e lo aggiunge ai dispositivi noti, o li aggiorna. null se entro maxMs non risponde.
+    async findConfiguredDevice(ip: string, mac: string, maxMs: number): Promise<Esp32Model | null> {
+        let info: InfoEsp32Model | null = null;
+        for (const start = Date.now(); info === null && Date.now() - start < maxMs;) {
+            try {
+                const reply = await this.askInfo(ip);
+                if (reply?.macAdress?.toUpperCase() === mac.toUpperCase()) info = reply;
+            } catch {
+                // ancora in riavvio o non raggiungibile
+            }
+            if (info === null) await TimeUtils.wait(1000);
+        }
+        if (info === null) return null;
+        const device = new Esp32Model(ConnectionInfo.ONLINE, info);
+        const list: Esp32Model[] = this.localStorageService.getEsp32InfoDeviceMem() || [];
+        const index = list.findIndex((d) => d.infoConnection?.macAdress === info!.macAdress);
+        if (index >= 0) {
+            device.active = list[index].active;
+            list[index] = device;
+        } else list.push(device);
+        this.updateIpListKnown(ip);
+        this.linkedDeviceSearch = list;
+        this.localStorageService.setEsp32InfoDeviceMem(list);
+        return device;
+    }
+
     async createFakeEsp32(name: string, ip: string, mac: string) {
         let json = {
             "deviceName": name,

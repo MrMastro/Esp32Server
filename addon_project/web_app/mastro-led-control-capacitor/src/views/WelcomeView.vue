@@ -42,12 +42,17 @@
             </label>
 
             <h4>Come funziona</h4>
-            <ol>
-              <li>Tocca <b>Inizia procedura</b> e collega il cavo.</li>
-              <li>L'app mette il dispositivo in <b>prima configurazione</b> e legge le sue impostazioni.</li>
-              <li>Modifica le impostazioni (reti Wi-Fi, nome, password, LED o joystick…) e tocca <b>Salva sul dispositivo</b>.</li>
-              <li>Il dispositivo prova le reti Wi-Fi, ti dice a quale si è collegato e si riavvia.</li>
-            </ol>
+            <p>Tocca uno dei due pulsanti e collega il cavo: l'app mette il dispositivo in <b>prima configurazione</b> e legge le sue impostazioni.</p>
+            <ul>
+              <li>
+                <b>Prima configurazione</b>: imposti solo le reti Wi-Fi. Il dispositivo le prova, si riavvia collegato alla rete
+                e l'app controlla di raggiungerlo sulla rete locale. Poi puoi modificare le altre impostazioni via rete.
+              </li>
+              <li>
+                <b>Modifica impostazioni</b>: modifichi tutte le impostazioni (reti Wi-Fi, nome, password, LED o joystick…);
+                il dispositivo prova le reti Wi-Fi, ti dice a quale si è collegato e si riavvia.
+              </li>
+            </ul>
             <p class="note">Se annulli, il dispositivo si riavvia normalmente senza modifiche.</p>
           </div>
 
@@ -63,6 +68,14 @@
           </div>
 
           <!-- 3. impostazioni lette dal dispositivo -->
+          <template v-else-if="step === 'settings' && form && firstSetup">
+            <p class="guide note">
+              Reti Wi-Fi del {{ label }}: aggiungi quella a cui collegarlo (solo reti a 2,4 GHz) e tocca <b>Salva e prova</b>.
+              Il {{ label }} le prova dall'alto verso il basso, poi l'app controlla di raggiungerlo sulla rete locale.
+              Il telefono deve essere collegato alla stessa rete.
+            </p>
+            <WifiNetworksEditor :networks="mainOf(form).wifiNetworks" />
+          </template>
           <template v-else-if="step === 'settings' && form">
             <p class="guide note">
               Impostazioni lette dal {{ label }}. Modificale e tocca <b>Salva sul dispositivo</b>:
@@ -92,7 +105,33 @@
 
           <!-- 5. esito -->
           <div v-else-if="step === 'done' && result" class="outcome">
-            <template v-if="result.communicationMode === 'WIFI_MODE' && result.connected">
+            <!-- prima configurazione: il dispositivo si raggiunge dall'app via rete? -->
+            <template v-if="firstSetup && connected">
+              <div class="alert alert-success mb-2">
+                <b>Collegato alla rete «{{ result.ssid }}»</b> ({{ result.ip }})
+              </div>
+              <div v-if="reach === 'checking'" class="waiting py-2">
+                <div class="spinner-border" role="status"></div>
+                <p class="status">Il {{ label }} si sta riavviando: controllo che l'app lo raggiunga sulla rete locale…</p>
+              </div>
+              <template v-else-if="reach === 'ok'">
+                <div class="alert alert-success">
+                  <b>Il {{ label }} «{{ found?.infoConnection?.deviceName }}» è raggiungibile dall'app</b>
+                </div>
+                <p>È stato aggiunto ai dispositivi dell'app. Puoi modificare le altre impostazioni via rete, senza cavo.</p>
+              </template>
+              <template v-else-if="reach === 'unreachable'">
+                <div class="alert alert-warning">
+                  <b>Il {{ label }} è collegato al Wi-Fi ma l'app non lo raggiunge</b>
+                </div>
+                <ul>
+                  <li>Il telefono deve essere collegato alla rete <b>«{{ result.ssid }}»</b> (non ai dati mobili né a un'altra rete).</li>
+                  <li>Nelle reti ospiti i dispositivi di solito non si vedono tra loro.</li>
+                  <li>Se il {{ label }} è ancora in riavvio, riprova tra qualche secondo.</li>
+                </ul>
+              </template>
+            </template>
+            <template v-else-if="result.communicationMode === 'WIFI_MODE' && result.connected">
               <div class="alert alert-success">
                 <b>Collegato alla rete «{{ result.ssid }}»</b>
               </div>
@@ -123,7 +162,7 @@
               </p>
               <p v-else>Il {{ label }} si riavvia in modalità {{ result.communicationMode }}.</p>
             </template>
-            <p class="note">Ora puoi scollegare il cavo.</p>
+            <p v-if="!firstSetup || reach !== 'checking'" class="note">Ora puoi scollegare il cavo.</p>
           </div>
 
           <!-- fallimento -->
@@ -140,17 +179,27 @@
         <div class="modal-footer">
           <template v-if="step === 'intro'">
             <button class="btn btn-light" type="button" @click="hide">Chiudi</button>
-            <button class="btn btn-primary" type="button" :disabled="!consent" @click="start">Inizia procedura</button>
+            <button class="btn btn-outline-primary" type="button" :disabled="!consent" @click="start(false)">Modifica impostazioni</button>
+            <button class="btn btn-primary" type="button" :disabled="!consent" @click="start(true)">Prima configurazione</button>
           </template>
           <template v-else-if="step === 'cable' || step === 'handshake'">
             <button class="btn btn-light" type="button" @click="cancel">Annulla</button>
           </template>
           <template v-else-if="step === 'settings'">
             <button class="btn btn-light" type="button" @click="cancel">Annulla</button>
-            <button class="btn btn-primary" type="button" @click="onSave">Salva sul dispositivo</button>
+            <button class="btn btn-primary" type="button" @click="onSave">{{ firstSetup ? 'Salva e prova' : 'Salva sul dispositivo' }}</button>
+          </template>
+          <template v-else-if="step === 'done' && firstSetup && connected">
+            <button v-if="reach === 'unreachable'" class="btn btn-light" type="button" @click="hide">Chiudi</button>
+            <button v-if="reach === 'unreachable'" class="btn btn-primary" type="button" @click="checkReach">Riprova la verifica</button>
+            <button v-if="reach === 'checking'" class="btn btn-light" type="button" @click="hide">Chiudi</button>
+            <template v-if="reach === 'ok'">
+              <button class="btn btn-light" type="button" @click="hide">Torna alla home</button>
+              <button class="btn btn-primary" type="button" @click="onEditOthers">Modifica le altre impostazioni</button>
+            </template>
           </template>
           <template v-else-if="step === 'done'">
-            <button v-if="result && !connected" class="btn btn-light" type="button" @click="start">Ripeti procedura</button>
+            <button v-if="result && !connected" class="btn btn-light" type="button" @click="start(firstSetup)">Ripeti procedura</button>
             <button class="btn btn-light" type="button" @click="hide">Chiudi</button>
             <button v-if="connected" class="btn btn-primary" type="button" :disabled="secondsLeft > 0" @click="onSearch">
               {{ secondsLeft > 0 ? `Riavvio in corso… ${secondsLeft}` : 'Cerca il dispositivo' }}
@@ -158,7 +207,7 @@
           </template>
           <template v-else-if="step === 'failed'">
             <button class="btn btn-light" type="button" @click="hide">Chiudi</button>
-            <button class="btn btn-primary" type="button" @click="start">Riprova</button>
+            <button class="btn btn-primary" type="button" @click="start(firstSetup)">Riprova</button>
           </template>
         </div>
       </div>
@@ -167,7 +216,7 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { App } from '@capacitor/app'
 import { Capacitor } from '@capacitor/core'
 import { Modal } from 'bootstrap'
@@ -181,7 +230,10 @@ import { renumber, validateWifiNetworks } from '../models/WifiNetworkModel'
 
 // Procedura di benvenuto: configurazione di un MastroDevice o di un MastroRemote via cavo USB.
 // 'search-ip': a fine procedura, cerca il dispositivo all'IP che ha comunicato.
-const emit = defineEmits(['search-ip'])
+// 'edit-settings' (device, password): dopo la prima configurazione, apre le impostazioni via rete.
+// findDevice(ip, mac): il dispositivo risponde all'app sulla rete locale? (Esp32Model, aggiunto ai noti, o null)
+const props = defineProps({ findDevice: { type: Function, required: true } })
+const emit = defineEmits(['search-ip', 'edit-settings'])
 
 const welcome = useWelcome()
 const { step, status, error, settings, role, progress, result } = welcome
@@ -196,6 +248,12 @@ const original = ref(null)
 const localError = ref('')
 // conferma dei permessi, richiesta ogni volta che si apre la procedura
 const consent = ref(false)
+// Prima configurazione: solo reti Wi-Fi, poi verifica che l'app raggiunga il dispositivo via rete
+const firstSetup = ref(false)
+const reach = ref('idle') // idle | checking | ok | unreachable
+const found = shallowRef(null) // Esp32Model trovato via rete
+let devicePassword = ''
+let reachToken = 0
 
 // MastroRemote: stesso formato di getSettings ({ main_settings, joystick, wireless, espDevices })
 const remote = computed(() => role.value === 'MastroRemote') // lo dice la scheda
@@ -217,7 +275,7 @@ const settingsError = computed(() => localError.value || error.value)
 
 // In Access Point le reti non si usano; in WiFi senza reti si ripiega in Access Point.
 const settingsWarning = computed(() => {
-  if (!form.value) return ''
+  if (!form.value || firstSetup.value) return '' // in prima configurazione la modalità passa da sola a WiFi
   const s = mainOf(form.value)
   if (s.communicationMode === 'WIFI_MODE' && !s.wifiNetworks.length) return `Nessuna rete Wi-Fi: il ${label.value} si avvierà come Access Point`
   if (s.communicationMode === 'AP_MODE' && s.wifiNetworks.length)
@@ -232,19 +290,41 @@ watch(() => JSON.stringify(form.value), () => {
 })
 
 function onSave() {
-  // sulla copia: modificare il modulo cancellerebbe l'errore appena mostrato
-  if (remote.value) {
-    // si rimanda tutto, anche espDevices (invariato: si modifica dalla sua finestra)
-    const data = prepareRemoteSettingsForSave(form.value, original.value)
-    renumber(data.main_settings.wifiNetworks)
-    localError.value = validateRemoteSettings(data) ?? ''
-    if (!localError.value) welcome.save(data)
+  if (firstSetup.value && !mainOf(form.value).wifiNetworks.length) {
+    localError.value = 'Aggiungi almeno una rete Wi-Fi'
     return
   }
-  const data = prepareSettingsForSave(form.value, original.value)
-  renumber(data.wifiNetworks)
-  localError.value = validateWifiNetworks(data.wifiNetworks) ?? validateSettings(data) ?? ''
-  if (!localError.value) welcome.save(data)
+  // sulla copia: modificare il modulo cancellerebbe l'errore appena mostrato
+  // si rimanda tutto; al MastroRemote anche espDevices (invariato: si modifica dalla sua finestra)
+  const data = remote.value ? prepareRemoteSettingsForSave(form.value, original.value) : prepareSettingsForSave(form.value, original.value)
+  const main = mainOf(data)
+  // prima configurazione: le reti servono solo in modalità WiFi (senza reti raggiungibili ripiega in Access Point)
+  if (firstSetup.value && main.communicationMode === 'AP_MODE') main.communicationMode = 'WIFI_MODE'
+  renumber(main.wifiNetworks)
+  localError.value = (remote.value ? validateRemoteSettings(data) : validateWifiNetworks(data.wifiNetworks) ?? validateSettings(data)) ?? ''
+  if (localError.value) return
+  devicePassword = mainOf(form.value).devicePassword ?? ''
+  welcome.save(data)
+}
+
+// Il dispositivo appena configurato risponde all'app sulla rete locale?
+async function checkReach() {
+  const token = ++reachToken
+  reach.value = 'checking'
+  found.value = null
+  const device = await props.findDevice(result.value.ip, result.value.mac).catch((e) => {
+    console.error(e)
+    return null
+  })
+  if (token !== reachToken) return
+  found.value = device
+  reach.value = device ? 'ok' : 'unreachable'
+}
+
+async function onEditOthers() {
+  const device = found.value
+  await hide()
+  if (device) emit('edit-settings', device, devicePassword)
 }
 
 // esito: dopo il riavvio (circa 8 s) si può cercare il dispositivo
@@ -257,6 +337,7 @@ watch(step, (value) => {
   clearInterval(ticker)
   ticker = null
   if (value !== 'done') return
+  if (firstSetup.value && connected.value) checkReach()
   doneAt = Date.now()
   now.value = doneAt
   ticker = setInterval(() => {
@@ -271,12 +352,20 @@ async function onSearch() {
   if (ip) emit('search-ip', ip)
 }
 
-const start = () => welcome.start()
+const start = (first) => {
+  firstSetup.value = first
+  reachToken++
+  reach.value = 'idle'
+  found.value = null
+  welcome.start()
+}
 const cancel = () => welcome.cancel()
 
 function show() {
   welcome.cancel() // si riparte sempre dalla spiegazione
   consent.value = false
+  firstSetup.value = false
+  reach.value = 'idle'
   if (Capacitor.isNativePlatform()) backListener ??= App.addListener('backButton', () => hide())
   modalInstance?.show()
 }
@@ -291,6 +380,7 @@ onMounted(() => {
   modalInstance = new Modal(modalRef.value, { backdrop: 'static' })
   // chiudendo, se il dispositivo è in prima configurazione riparte normale
   modalRef.value.addEventListener('hidden.bs.modal', () => {
+    reachToken++ // la verifica via rete in corso non tocca più la modale
     welcome.cancel()
     backListener?.then((l) => l.remove())
     backListener = null

@@ -55,7 +55,7 @@
       <EffectsView ref="effectsViewRef" :send-preview="preview" @save="saveEffects" />
       <LoginView ref="loginViewRef" @login="onLogin" />
       <GeneralMenuView ref="menuViewRef" :connections="connections" @add-device="onAddDevice" />
-      <WelcomeView ref="welcomeViewRef" @search-ip="onAdvancedSearch" />
+      <WelcomeView ref="welcomeViewRef" :find-device="findConfigured" @search-ip="onAdvancedSearch" @edit-settings="onWelcomeEditSettings" />
       <WaitView ref="waitViewRef" />
       <AlertMessageView ref="alertViewRef" />
   
@@ -110,7 +110,7 @@ const esp32 = useEsp32Connections({
   alert: (title, message, items) => alertViewRef.value?.alert(title, message, items),
 });
 
-const { connections, search, advancedSearch, updateStatus, updateStatusInBackground, toggle } = esp32;
+const { connections, search, advancedSearch, updateStatus, updateStatusInBackground, toggle, findConfigured } = esp32;
 const { effects, updateEffects, startEffect, stopEffect, saveInitialEffect, clearInitialEffect } = useLedCommands(esp32);
 
 const { login, save, saveWifi, saveDevices, saveEffects, preview, passwordOf } = useDeviceSettings(esp32, {
@@ -157,6 +157,11 @@ const onSaveSettings = (device, settings) => save(device, settings);
 const onOpenSettings = () => menuViewRef.value?.show();
 // Procedura di benvenuto: prima configurazione di un MastroDevice via cavo USB.
 const onAddDevice = () => welcomeViewRef.value?.show();
+// Dopo la prima configurazione le altre impostazioni si cambiano via rete, con la password letta dal cavo.
+const onWelcomeEditSettings = (device, password) => {
+  loginTarget = 'settings';
+  login(device, password, 'settings');
+};
 
 const onUpdateEffects = () => updateEffects();
 const onSendEffect = (model) => startEffect(model);
