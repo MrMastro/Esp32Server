@@ -29,8 +29,10 @@ const FrontEndMessage = (() => {
     const searchUnchanged = "Ricerca finita, nessuna modifica: la lista era già aggiornata";
     const searchSavedOnline = "Dispositivi aggiornati, il telecomando si è riavviato ed è di nuovo online";
     const searchSavedOffline = "Dispositivi aggiornati, ma il telecomando non è ancora tornato online: attendi e riapri la lista";
+    const testNotAvailable = "Il telecomando non permette ancora di provare il collegamento: aggiorna il suo firmware";
+    const testTimeout = "Il telecomando non ha dato l'esito della prova in tempo: riprova";
     const genericError = "Errore Generico";
-    
+
     return {
         titleSuccess,
         titleError,
@@ -58,6 +60,8 @@ const FrontEndMessage = (() => {
         searchUnchanged,
         searchSavedOnline,
         searchSavedOffline,
+        testNotAvailable,
+        testTimeout,
         genericError
     };
 })();

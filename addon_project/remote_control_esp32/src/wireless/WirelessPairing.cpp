@@ -62,8 +62,9 @@ PAIR_RESULT wirelessPair(const EspDevice &device, uint32_t connectTimeoutMs, uin
       error = "HTTP " + String(statusCode);
       break;
     }
+    // il motivo dato dal dispositivo e' piu' preciso (e ripeterlo dopo il nostro direbbe due volte la stessa cosa)
     if (message.length() > 0)
-      error += ": " + message;
+      error = message + " (" + String(statusCode) + ")";
     return PAIR_RESULT::REJECTED;
   }
 

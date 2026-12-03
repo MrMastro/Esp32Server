@@ -318,8 +318,17 @@ static void handleSearchDevicesStart()
 {
   if (!appRequestAllowed())
     return;
+  // { "macAdresses": [...] } facoltativo: MAC che l'app conosce, cercati anche in unicast (dispositivi nuovi in modem
+  // sleep non ricevono i broadcast ARP su alcuni hotspot)
+  std::vector<String> extraMacs;
+  JsonDocument request;
+  if (server.hasArg("plain") && server.arg("plain").length() <= 2048 && !deserializeJson(request, server.arg("plain")))
+  {
+    for (JsonVariantConst mac : request["macAdresses"].as<JsonArrayConst>())
+      extraMacs.push_back(mac | "");
+  }
   String error;
-  if (!deviceSearchStart(false, sdAvailable, error))
+  if (!deviceSearchStart(false, sdAvailable, error, extraMacs))
   {
     sendAppStatus(409, error);
     return;
@@ -352,6 +361,199 @@ static void handleSearchDevicesStatus()
   server.send(200, "application/json", body);
 }
 
+// ---------------------------------------------------------------------------
+// Prova del collegamento telecomando -> MastroDevice dall'app (pulsante con l'antenna nella lista dei dispositivi),
+// con i dati scritti nella finestra anche se non ancora salvati:
+//   POST /api/v1/testDevice  Authorization: Basic, { deviceName, ip, macAdress, devicePassword }
+//                            -> 202 avviata | 400 dati non validi | 409 prova o ricerca gia' in corso
+//   GET  /api/v1/testDevice  Authorization: Basic -> { status, data: { phase, ok, mode, macAdress, message, deviceColor } }
+// phase: IDLE, RUNNING, DONE. mode = commandTransportMode del telecomando:
+//  - ESP_NOW: accoppiamento vero (POST /api/v1/remote/pair) con quella password. Se il telecomando ha gia' una
+//    sessione con quel dispositivo, la sostituisce con la nuova (il dispositivo tiene solo l'ultima);
+//  - API_CALL: GET getInfoHello all'ip, deve rispondere proprio quel macAdress.
+// Gira in un task a parte (la rete e' bloccante e va fatta fuori dal lock).
+// ---------------------------------------------------------------------------
+static const uint32_t TEST_CONNECT_TIMEOUT_MS = 4000;
+static const uint32_t TEST_TIMEOUT_MS = 8000;
+
+struct DeviceTestStatus
+{
+  volatile bool running = false;
+  bool done = false;
+  bool ok = false;
+  String mode, macAdress, message, deviceColor;
+};
+static DeviceTestStatus deviceTest; // campi String scritti e letti DENTRO il lock
+static EspDevice deviceTestTarget;  // scritto prima di creare il task, poi solo letto dal task
+static bool showDeviceTestScreen = false; // la prova si vede a schermo (schermata PROVA COLLEGAMENTO del menu)
+
+// Stato per la schermata del menu (DENTRO il lock)
+static void menuDeviceTest(MenuDeviceTest &test)
+{
+  test.running = deviceTest.running;
+  test.ok = deviceTest.ok;
+  test.deviceName = deviceTestTarget.deviceName;
+  test.ip = deviceTestTarget.ip;
+  test.macAdress = deviceTestTarget.macAdress;
+  test.mode = deviceTest.mode == "ESP_NOW" ? "ESP-NOW" : "API-CALL";
+  test.message = deviceTest.message;
+  // colore: quello riportato dalla prova, altrimenti quello noto del dispositivo, altrimenti bianco
+  String color = deviceTest.deviceColor;
+  auto it = espDevicesState().find(deviceTestTarget.macAdress);
+  if (color.isEmpty() && it != espDevicesState().end())
+    color = it->second.deviceColor;
+  color = deviceColorNormalize(color);
+  long rgb = strtol(color.c_str() + 1, nullptr, 16);
+  test.color = ((rgb >> 8) & 0xF800) | ((rgb >> 5) & 0x07E0) | ((rgb >> 3) & 0x001F);
+}
+
+static void deviceTestFinish(bool ok, const String &message, const String &deviceColor)
+{
+  takeExclusiveExecution();
+  deviceTest.ok = ok;
+  deviceTest.message = message;
+  deviceTest.deviceColor = deviceColor;
+  deviceTest.done = true;
+  deviceTest.running = false;
+  freeExclusiveExecution();
+  logInfo("[API] prova collegamento " + deviceTestTarget.deviceName + ": " + (ok ? "OK" : "fallita") + " - " + message);
+}
+
+static void deviceTestTask(void *)
+{
+  const EspDevice &device = deviceTestTarget;
+  if (settings.usesEspNow())
+  {
+    WirelessSession session;
+    String error;
+    PAIR_RESULT result = wirelessPair(device, TEST_CONNECT_TIMEOUT_MS, TEST_TIMEOUT_MS, session, error);
+    if (result == PAIR_RESULT::PAIRED)
+    {
+      takeExclusiveExecution();
+      // il dispositivo ora conosce solo questa chiave: la sessione gia' attiva del telecomando non varrebbe piu'
+      if (wirelessSessions().count(device.macAdress) > 0)
+        wirelessSessionSet(session);
+      espDevicesUpdateColor(device.macAdress, session.deviceColor);
+      freeExclusiveExecution();
+      deviceTestFinish(true, "Accoppiamento ESP-NOW riuscito", deviceColorNormalize(session.deviceColor));
+    }
+    else
+      // con un MAC sbagliato i pacchetti vanno a quel MAC (voce ARP statica): anche cosi' non risponde nessuno
+      deviceTestFinish(false, result == PAIR_RESULT::UNREACHABLE ? error + " - controlla IP e MAC" : error, "");
+  }
+  else
+  {
+    String arpError, body, error;
+    int statusCode = 0;
+    if (!espDevicesPrepareArp(device.ip, device.macAdress, arpError))
+      logWarning("[API] prova collegamento: ARP: " + arpError);
+    bool answered = espDevicesHttpGet(device.ip, "/api/v1/getInfoHello", TEST_TIMEOUT_MS, statusCode, body, error);
+    espDevicesReleaseArp(device.ip, device.macAdress);
+    JsonDocument hello;
+    if (!answered)
+      deviceTestFinish(false, "nessuna risposta: " + error + " - controlla IP e MAC", "");
+    else if (statusCode != 200 || deserializeJson(hello, body))
+      deviceTestFinish(false, "getInfoHello: HTTP " + String(statusCode), "");
+    else if (!String(hello["macAdress"] | "").equalsIgnoreCase(device.macAdress))
+      deviceTestFinish(false, "all'ip risponde un altro dispositivo (" + String(hello["macAdress"] | "?") + ")", "");
+    else
+    {
+      String color = hello["deviceColor"] | "";
+      takeExclusiveExecution();
+      espDevicesUpdateColor(device.macAdress, color);
+      freeExclusiveExecution();
+      deviceTestFinish(true, "Il dispositivo risponde (API-CALL; la password non si usa)", deviceColorNormalize(color));
+    }
+  }
+  vTaskDelete(NULL);
+}
+
+static void handleDeviceTestStart()
+{
+  if (!appRequestAllowed())
+    return;
+  JsonDocument request;
+  if (!server.hasArg("plain") || server.arg("plain").length() > 1024 || deserializeJson(request, server.arg("plain")))
+  {
+    sendAppStatus(400, "Corpo della richiesta non valido");
+    return;
+  }
+  String name = request["deviceName"] | "", ip = request["ip"] | "", mac = request["macAdress"] | "",
+         password = request["devicePassword"] | "";
+  name.trim();
+  ip.trim();
+  mac.trim();
+  mac.toUpperCase();
+  IPAddress parsedIp;
+  uint8_t parsedMac[WIRELESS_MAC_LEN];
+  if (name.isEmpty() || !parsedIp.fromString(ip) || !wirelessParseMac(mac, parsedMac))
+  {
+    sendAppStatus(400, "Servono nome, IP e MAC validi");
+    return;
+  }
+  if (settings.usesEspNow() && password.isEmpty())
+  {
+    sendAppStatus(400, "Inserire la password del dispositivo");
+    return;
+  }
+  if (WiFi.status() != WL_CONNECTED)
+  {
+    sendAppStatus(409, "Telecomando non collegato al WiFi");
+    return;
+  }
+  SEARCH_PHASE phase = deviceSearchStatus().phase;
+  if (phase == SEARCH_PHASE::WAITING || phase == SEARCH_PHASE::SCANNING || phase == SEARCH_PHASE::CHECKING)
+  {
+    sendAppStatus(409, "Ricerca dei dispositivi in corso");
+    return;
+  }
+  if (deviceTest.running)
+  {
+    sendAppStatus(409, "Prova del collegamento già in corso");
+    return;
+  }
+
+  deviceTestTarget.deviceName = name;
+  deviceTestTarget.ip = ip;
+  deviceTestTarget.macAdress = mac;
+  deviceTestTarget.devicePassword = password;
+  deviceTest.running = true;
+  deviceTest.done = false;
+  deviceTest.ok = false;
+  deviceTest.mode = settings.usesEspNow() ? "ESP_NOW" : "API_CALL";
+  deviceTest.macAdress = mac;
+  deviceTest.message = "";
+  deviceTest.deviceColor = "";
+  if (xTaskCreate(deviceTestTask, "DeviceTestTask", 6144, NULL, 1, NULL) != pdPASS)
+  {
+    deviceTest.running = false;
+    sendAppStatus(500, "Impossibile avviare la prova");
+    return;
+  }
+  showDeviceTestScreen = true; // la apre joystickTask, come quella della ricerca
+  logInfo("[API] prova collegamento con " + name + " (" + ip + ", " + mac + ") in " + deviceTest.mode);
+  sendAppStatus(202, "Prova del collegamento avviata");
+}
+
+static void handleDeviceTestStatus()
+{
+  if (!appRequestAllowed())
+    return;
+  JsonDocument res;
+  fillStatus(res["status"].to<JsonObject>(), 200, "Stato della prova");
+  JsonObject data = res["data"].to<JsonObject>();
+  data["phase"] = deviceTest.running ? "RUNNING" : deviceTest.done ? "DONE"
+                                                                   : "IDLE";
+  data["ok"] = deviceTest.ok;
+  data["mode"] = deviceTest.mode;
+  data["macAdress"] = deviceTest.macAdress;
+  data["message"] = deviceTest.message;
+  data["deviceColor"] = deviceTest.deviceColor;
+  String body;
+  serializeJson(res, body);
+  server.send(200, "application/json", body);
+}
+
 static void serverBegin()
 {
   const char *headers[] = {"Authorization"};
@@ -361,6 +563,8 @@ static void serverBegin()
   server.on("/api/v1/saveSettings", HTTP_POST, handleSaveSettings);
   server.on("/api/v1/searchDevices", HTTP_POST, handleSearchDevicesStart);
   server.on("/api/v1/searchDevices", HTTP_GET, handleSearchDevicesStatus);
+  server.on("/api/v1/testDevice", HTTP_POST, handleDeviceTestStart);
+  server.on("/api/v1/testDevice", HTTP_GET, handleDeviceTestStatus);
   server.on("/api/v1/getInfoHello", HTTP_GET, handleInfoHello);
   server.on("/api/settings", HTTP_POST, handleSettingsPost);
   server.onNotFound([]()
@@ -1391,6 +1595,7 @@ void setup()
   menuCallbacks.startSearch = menuStartSearch;
   menuCallbacks.rebootNow = menuRebootNow;
   menuCallbacks.requestFileRemote = menuRequestFileRemote;
+  menuCallbacks.deviceTest = menuDeviceTest;
   remoteMenuBegin(menuCallbacks);
 
   // 6) Task (serial, API/OTA, comandi ritardati, joystick)
@@ -1560,8 +1765,8 @@ static void openMenu(J_DIRECTION &direction)
   remoteMenuUpdate(J_DIRECTION::NONE, false); // prima schermata del menu subito
 }
 
-// Ricerca avviata dall'app: come openMenu, ma direttamente sulla schermata della ricerca
-static void openSearchScreen(J_DIRECTION &direction)
+// Ricerca o prova del collegamento avviata dall'app: come openMenu, ma direttamente sulla sua schermata (show)
+static void openAppScreen(J_DIRECTION &direction, void (*show)())
 {
   J_DIRECTION neutral = joystick.buttonMode() ? J_DIRECTION::CENTER_BUTTON : J_DIRECTION::CENTER;
   if (!remoteMenuActive() && direction != neutral)
@@ -1570,7 +1775,7 @@ static void openSearchScreen(J_DIRECTION &direction)
     sendDirectionToDevices(direction);
   }
   remoteControlScreenSetHold(-1, nullptr);
-  remoteMenuShowSearch();
+  show();
   remoteMenuUpdate(J_DIRECTION::NONE, false);
 }
 
@@ -1589,7 +1794,12 @@ static void joystickTask(void *pvParameters)
     if (showSearchScreen && !rebootPending)
     {
       showSearchScreen = false;
-      openSearchScreen(direction);
+      openAppScreen(direction, remoteMenuShowSearch);
+    }
+    if (showDeviceTestScreen && !rebootPending)
+    {
+      showDeviceTestScreen = false;
+      openAppScreen(direction, remoteMenuShowDeviceTest);
     }
     // durante il conto alla rovescia del riavvio lo schermo è di commandDelayedTask
     if (!rebootPending && remoteMenuActive())

@@ -6,7 +6,7 @@ import type { EffectConfig, EffectInfo, EffectsSave, PresetData, Strips } from '
 import type SettingsModel from '../models/SettingModel'
 import LedService from '../services/LedService'
 import PresetService from '../services/PresetService'
-import SettingsService, { devicePasswordOf, isRemoteSettings, isSearchFinished, rebootTimeoutMs, type DeviceSearchStatus, type DeviceSettings } from '../services/SettingsService'
+import SettingsService, { devicePasswordOf, isRemoteSettings, isSearchFinished, rebootTimeoutMs, type DeviceSearchStatus, type DeviceSettings, type DeviceTestStatus } from '../services/SettingsService'
 import TimeUtils from '../utils/TimeUtils'
 import type { EspDevice } from '../models/EspDeviceModel'
 import type { WifiNetwork } from '../models/WifiNetworkModel'
@@ -42,6 +42,15 @@ const SEARCH_POLL_MS = 1500
 const SEARCH_MAX_MS = 240000
 // Il telecomando si riavvia 8 s dopo la fine della ricerca (SEARCH_REBOOT_MS nel suo main.cpp).
 const SEARCH_REBOOT_WAIT_MS = 9000
+// Prova del collegamento: il telecomando aspetta il dispositivo fino a 12 s (connessione + risposta)
+const TEST_POLL_MS = 1000
+const TEST_MAX_MS = 20000
+
+export interface DeviceTestResult {
+  ok: boolean
+  text: string
+  deviceColor?: string
+}
 
 const describeError = (error: unknown) => {
   const message = (error instanceof Error && error.message) || FrontEndMessage.genericError
@@ -167,7 +176,8 @@ export const useDeviceSettings = ({ run, notify, setOnline, waitReboot }: Connec
 
   // Il telecomando cerca i MastroDevices sulla rete e aggiorna da sé espDevices.json (nome, IP, colore; i nuovi senza
   // password); se il file cambia si riavvia. Finita, si riapre la lista riletta, con l'esito.
-  const searchDevices = async (device: Esp32Model) => {
+  // knownMacs: MastroDevices noti all'app, che il telecomando cerca anche se non sono nella sua lista
+  const searchDevices = async (device: Esp32Model, knownMacs: string[] = []) => {
     const { ip, macAdress } = device.infoConnection!
     const credentials = credentialsByMac.get(macAdress)
     if (!credentials) return ui.showLogin(device, FrontEndMessage.unauthorizedRelogin)
@@ -181,7 +191,7 @@ export const useDeviceSettings = ({ run, notify, setOnline, waitReboot }: Connec
       }
       try {
         try {
-          await SettingsService.startDeviceSearch(ip, credentials)
+          await SettingsService.startDeviceSearch(ip, credentials, knownMacs)
         } catch (error) {
           // firmware senza l'API: risponde "endpoint non trovato"
           if (error instanceof Error && /non trovato|HTTP 404/.test(error.message)) return alertDevice(device, false, FrontEndMessage.searchNotAvailable)
@@ -237,8 +247,54 @@ export const useDeviceSettings = ({ run, notify, setOnline, waitReboot }: Connec
     }
   }
 
+  // Prova del collegamento telecomando -> MastroDevice (pulsante con l'antenna), senza finestra di attesa: l'esito
+  // si mostra sotto il dispositivo. In ESP-NOW il telecomando fa l'accoppiamento vero con la password scritta.
+  const testDevice = async (remote: Esp32Model, target: EspDevice): Promise<DeviceTestResult> => {
+    const { ip, macAdress } = remote.infoConnection!
+    const credentials = credentialsByMac.get(macAdress)
+    if (!credentials) return { ok: false, text: FrontEndMessage.unauthorizedRelogin }
+    const request = {
+      deviceName: target.deviceName ?? '',
+      ip: target.ip ?? '',
+      macAdress: target.macAdress ?? '',
+      devicePassword: target.devicePassword ?? '',
+    }
+    try {
+      try {
+        await SettingsService.startDeviceTest(ip, request, credentials)
+      } catch (error) {
+        if (error instanceof Error && /non trovato|HTTP 404/.test(error.message)) return { ok: false, text: FrontEndMessage.testNotAvailable }
+        throw error
+      }
+      const start = Date.now()
+      do {
+        await TimeUtils.wait(TEST_POLL_MS)
+        let status: DeviceTestStatus | null = null
+        try {
+          status = await SettingsService.getDeviceTest(ip, credentials)
+        } catch (error) {
+          if (!(error instanceof NoConnectException)) throw error
+        }
+        if (status?.phase === 'DONE' && status.macAdress.toUpperCase() === request.macAdress.toUpperCase()) {
+          const mode = status.mode === 'ESP_NOW' ? 'ESP-NOW' : 'API-CALL'
+          return {
+            ok: status.ok,
+            text: status.ok ? `Collegamento riuscito (${mode})` : `Collegamento non riuscito (${mode}): ${status.message}`,
+            deviceColor: status.deviceColor || undefined,
+          }
+        }
+      } while (Date.now() - start < TEST_MAX_MS)
+      return { ok: false, text: FrontEndMessage.testTimeout }
+    } catch (error) {
+      console.error(error)
+      if (error instanceof UnauthorizedErrorException) return { ok: false, text: FrontEndMessage.unauthorizedRelogin }
+      if (error instanceof NoConnectException) return { ok: false, text: FrontEndMessage.noConnect }
+      return { ok: false, text: describeError(error) }
+    }
+  }
+
   // password già usata con successo da quando l'app è aperta
   const passwordOf = (macAdress: string) => credentialsByMac.get(macAdress)?.devicePassword ?? ''
 
-  return { login, save, saveWifi, saveDevices, searchDevices, saveEffects, preview, passwordOf }
+  return { login, save, saveWifi, saveDevices, searchDevices, testDevice, saveEffects, preview, passwordOf }
 }

@@ -66,8 +66,10 @@ Stessi percorsi, autenticazione e formato delle risposte del MastroDevice:
 | `POST /api/v1/login` | `{ "deviceName", "devicePassword" }` | `{ code, message, description }`: 200 o 401 |
 | `GET /api/v1/getSettings` | header `Authorization: Basic base64(deviceName:devicePassword)` | `{ status, data }` |
 | `POST /api/v1/saveSettings` | stesso header, corpo uguale a `data` | `{ status }`, poi riavvio dopo 3 s |
-| `POST /api/v1/searchDevices` | stesso header | `{ status }`: 202 ricerca avviata (come **RICERCA ESP32** del menu), 409 già in corso |
+| `POST /api/v1/searchDevices` | stesso header, corpo facoltativo `{ "macAdresses": [...] }` | `{ status }`: 202 ricerca avviata (come **RICERCA ESP32** del menu), 409 già in corso |
 | `GET /api/v1/searchDevices` | stesso header | `{ status, data: { phase, progress, total, found, updated, added, discarded, missing, saved, error } }` |
+| `POST /api/v1/testDevice` | stesso header, `{ deviceName, ip, macAdress, devicePassword }` | `{ status }`: 202 prova del collegamento avviata, 400 dati non validi, 409 prova o ricerca già in corso |
+| `GET /api/v1/testDevice` | stesso header | `{ status, data: { phase, ok, mode, macAdress, message, deviceColor } }` |
 
 `data` contiene i file di configurazione: `{ "main_settings": {...}, "joystick": {...}, "wireless": {...}, "espDevices": [...] }`.
 Nel salvataggio i campi (o i file) assenti restano invariati, una chiave sconosciuta viene rifiutata, e nulla viene scritto
@@ -78,11 +80,30 @@ in lettura manca se il file è illeggibile.
 
 La ricerca dall'app (pulsante **Aggiorna i dispositivi** nella lista dei MastroDevices) aggiorna `espDevices.json`
 come quella del menu: nome, IP e `deviceColor` dei dispositivi già presenti, i nuovi aggiunti senza password.
+`macAdresses` (al massimo 10): MAC che l'app conosce, cercati anche con richieste ARP unicast come quelli già in
+lista. Serve per i dispositivi nuovi: sugli hotspot dei telefoni i broadcast ARP non arrivano ai dispositivi in
+modem sleep, e senza il loro MAC il telecomando non li troverebbe.
 `phase` è `WAITING`, `SCANNING`, `CHECKING` e alla fine `DONE`, `FAILED` (motivo in `error`) o `CANCELLED`; se il file
 è cambiato (`saved`) il telecomando si riavvia 8 s dopo la fine. Durante la ricerca dall'app il telecomando mostra
 la schermata **RICERCA ESP32** del menu (avanzamento ed esito; i dispositivi ricevono il centro); senza modifiche
 torna da solo alla schermata normale dopo 5 s (SW subito, durante la ricerca SW la annulla). Nell'app nome, IP e MAC dei dispositivi già presenti
 non si modificano: si aggiornano solo così.
+
+La prova del collegamento (pulsante con l'antenna di ogni dispositivo nell'app) usa nome, IP, MAC e password scritti
+nella finestra, anche se non ancora salvati: i dispositivi nuovi arrivano senza password e così si prova dal vivo
+quella giusta prima di salvarla. Il telecomando fa una prova alla volta, in un task a parte, secondo il suo
+`commandTransportMode`:
+
+- `ESP_NOW`: accoppiamento vero (`POST /api/v1/remote/pair`), che verifica raggiungibilità, password, telecomando
+  wireless attivo sul dispositivo e MAC. Se il telecomando era già accoppiato a quel dispositivo, la sua sessione
+  passa alla chiave nuova (il dispositivo tiene solo l'ultima);
+- `API_CALL`: `GET /api/v1/getInfoHello` all'IP, deve rispondere quel MAC (la password non si usa).
+
+Se riesce, il `deviceColor` ricevuto aggiorna il pallino e `espDevices.json` dei dispositivi già presenti.
+`phase` è `IDLE`, `RUNNING` o `DONE`; l'esito è in `ok` e `message`.
+Durante la prova il telecomando mostra la schermata **PROVA COLLEGAMENTO** (nome con il pallino del colore, IP,
+modalità, MAC, poi RIUSCITO / NON RIUSCITO con il motivo; i dispositivi ricevono il centro) e torna da solo alla
+schermata normale 5 s dopo l'esito (SW subito).
 
 Codici: `400` valore non valido · `401` credenziali errate · `409` riavvio già in corso · `500` errore microSD ·
 `503` microSD assente.

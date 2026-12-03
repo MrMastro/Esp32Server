@@ -4,6 +4,7 @@
 #include <SD.h>
 #include <WiFi.h>
 #include <vector>
+#include <algorithm>
 #include <lwip/etharp.h>
 #include <lwip/tcpip.h>
 #include <lwip/priv/tcpip_priv.h>
@@ -43,6 +44,7 @@ static volatile bool running = false;
 static volatile bool cancelled = false;
 static volatile bool finished = false;
 static bool dry = false;
+static std::vector<String> hintMacs; // MAC suggeriti per l'ARP unicast (deviceSearchStart), maiuscoli
 
 // ---------------------------------------------------------------------------
 // ARP: tutto nel thread di lwIP (tcpip_api_call)
@@ -400,14 +402,24 @@ static bool runSearch(String &error)
   for (const EspDevice &device : espDevicesList()) // la lista non cambia dopo l'avvio
     removeStaticArp(device.ip);
 
+  // MAC da cercare anche in unicast: quelli della lista e quelli suggeriti (es. dall'app, che li conosce)
+  std::vector<String> unicastMacs;
+  for (const EspDevice &device : espDevicesList())
+    unicastMacs.push_back(device.macAdress);
+  for (const String &hint : hintMacs)
+  {
+    if (std::find(unicastMacs.begin(), unicastMacs.end(), hint) == unicastMacs.end())
+      unicastMacs.push_back(hint);
+  }
+
   for (int round = 0; round < ARP_ROUNDS && !cancelled; round++)
   {
     setPhase(SEARCH_PHASE::SCANNING, scan.count);
     bool ok = arpSweep(scan, nullptr);
-    for (const EspDevice &device : espDevicesList())
+    for (const String &macAdress : unicastMacs)
     {
       struct eth_addr mac;
-      if (!ok || cancelled || hostSeen(scan, device.macAdress) || !parseMac(device.macAdress, mac))
+      if (!ok || cancelled || hostSeen(scan, macAdress) || !parseMac(macAdress, mac))
         continue;
       setPhase(SEARCH_PHASE::SCANNING, scan.count);
       ok = arpSweep(scan, &mac);
@@ -480,7 +492,7 @@ bool deviceSearchArpAnnounce(String &error)
   return true;
 }
 
-bool deviceSearchStart(bool dryRun, bool sdAvailable, String &error)
+bool deviceSearchStart(bool dryRun, bool sdAvailable, String &error, const std::vector<String> &extraMacs)
 {
   if (running || finished)
   {
@@ -495,6 +507,15 @@ bool deviceSearchStart(bool dryRun, bool sdAvailable, String &error)
   status = DeviceSearchStatus();
   status.phase = SEARCH_PHASE::WAITING;
   dry = dryRun;
+  hintMacs.clear();
+  for (String mac : extraMacs)
+  {
+    struct eth_addr parsed;
+    mac.trim();
+    mac.toUpperCase();
+    if (hintMacs.size() < ESP_DEVICES_MAX && parseMac(mac, parsed))
+      hintMacs.push_back(mac);
+  }
   cancelled = false;
   running = true;
   wirelessManagerSetPaused(true);

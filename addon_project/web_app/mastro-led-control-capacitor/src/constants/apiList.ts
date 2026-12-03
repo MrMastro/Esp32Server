@@ -11,6 +11,7 @@ const ConstantApiList = (() => {
     const loginApi =            "/api/v1/login";
     const getInfoEsp32Hello =   "/api/v1/getInfoHello";
     const searchDevicesApi =    "/api/v1/searchDevices"; // MastroRemote: POST avvia la ricerca, GET lo stato
+    const testDeviceApi =       "/api/v1/testDevice"; // MastroRemote: POST prova il collegamento con un MastroDevice, GET l'esito
     // Millisecondi (nella versione Cordova erano secondi)
     const timeoutMs = 15000;
     const timeoutForSearchtMs = 3000;
@@ -29,6 +30,7 @@ const ConstantApiList = (() => {
         savePresetsApi,
         getInfoEsp32Hello,
         searchDevicesApi,
+        testDeviceApi,
         getAvaibleEffects,
         timeoutMs,
         timeoutForSearchtMs,

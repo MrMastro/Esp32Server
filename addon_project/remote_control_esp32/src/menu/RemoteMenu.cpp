@@ -44,7 +44,8 @@ enum class MENU_SCREEN
   SEARCH,      // ricerca ESP32: avanzamento e risultato
   INFO,        // pagine di informazioni (voci DISPOSITIVI ESP32 e INFO)
   DEVICE_TOGGLE, // conferma per abilitare / disabilitare un dispositivo
-  ERROR_MESSAGE // messaggio di errore per ERROR_MS, poi torna all'elenco
+  ERROR_MESSAGE, // messaggio di errore per ERROR_MS, poi torna all'elenco
+  DEVICE_TEST    // prova del collegamento avviata dall'app
 };
 
 static const uint32_t SEARCH_REFRESH_MS = 250;
@@ -78,6 +79,9 @@ static String toggleName = "", toggleAction = "";
 static int lastHorizontal = 0;     // -1 sinistra, +1 destra, 0 nessuna: si scorre solo sul fronte
 static bool searchFromApp = false; // schermata della ricerca aperta dall'app (remoteMenuShowSearch)
 static uint32_t searchEndedMs = 0; // quando la ricerca dall'app e' finita (0 = non ancora)
+static uint32_t testEndedMs = 0;   // quando la prova del collegamento e' finita (0 = non ancora)
+static bool testShownRunning = false;
+static const uint32_t TEST_REFRESH_MS = 300; // animazione dei puntini durante la prova
 
 void remoteMenuBegin(const RemoteMenuCallbacks &cb)
 {
@@ -119,6 +123,19 @@ void remoteMenuShowSearch()
   showScreen(MENU_SCREEN::SEARCH);
   displaySetOn(true);
   logInfo("[Menu] ricerca avviata dall'app");
+}
+
+void remoteMenuShowDeviceTest()
+{
+  if (!active)
+    remoteMenuOpen();
+  else if (screen == MENU_SCREEN::SEARCH)
+    deviceSearchCancel(); // non succede (l'API rifiuta la prova durante la ricerca), ma la schermata la lascerebbe orfana
+  testEndedMs = 0;
+  testShownRunning = true;
+  swArmed = false;
+  showScreen(MENU_SCREEN::DEVICE_TEST);
+  displaySetOn(true);
 }
 
 void remoteMenuClose()
@@ -321,6 +338,81 @@ static void drawSearch()
     break;
   }
   }
+  displayFlush();
+}
+
+// Testo su piu' righe (a capo agli spazi) centrate da y: dimensione 2 se entra in maxLines, altrimenti 1
+static void printWrapped(const String &text, int16_t y, int maxLines, uint16_t color)
+{
+  for (uint8_t size = 2; size >= 1; size--)
+  {
+    const int maxChars = (LCD_WIDTH - 8) / (CHAR_W * size);
+    std::vector<String> lines;
+    String rest = text;
+    rest.trim();
+    while (rest.length() > 0)
+    {
+      int cut = rest.length();
+      if (cut > maxChars)
+      {
+        cut = rest.lastIndexOf(' ', maxChars);
+        if (cut <= 0)
+          cut = maxChars;
+      }
+      String line = rest.substring(0, cut);
+      line.trim();
+      lines.push_back(line);
+      rest = rest.substring(cut);
+      rest.trim();
+    }
+    if ((int)lines.size() <= maxLines || size == 1)
+    {
+      for (size_t i = 0; i < lines.size() && (int)i < maxLines * (3 - size); i++)
+        displayPrintCentered(lines[i], y + i * (size * 8 + 4), size, color);
+      return;
+    }
+  }
+}
+
+static void drawDeviceTest()
+{
+  MenuDeviceTest test;
+  if (callbacks.deviceTest != nullptr)
+    callbacks.deviceTest(test);
+  gfx->fillScreen(RGB565_BLACK);
+  displayPrintCentered("PROVA", 4, 2, RGB565_CYAN);
+  displayPrintCentered("COLLEGAMENTO", 24, 2, RGB565_CYAN);
+  gfx->drawFastHLine(0, 46, LCD_WIDTH, RGB565_DARKGREY);
+
+  // pallino + nome
+  String name = test.deviceName;
+  uint8_t size = fitSize(name, LCD_WIDTH - 40, 2);
+  int16_t textW = name.length() * CHAR_W * size;
+  int16_t startX = (LCD_WIDTH - textW - 22) / 2;
+  gfx->fillCircle(startX + 8, 62, 8, test.color);
+  gfx->drawCircle(startX + 8, 62, 8, RGB565_WHITE);
+  gfx->setTextSize(size);
+  gfx->setTextColor(RGB565_WHITE);
+  gfx->setCursor(startX + 22, 62 - size * 4);
+  gfx->print(name);
+
+  displayPrintCentered(test.ip + "  " + test.mode, 80, 1, RGB565_LIGHTGREY);
+  displayPrintCentered(test.macAdress, 94, 1, RGB565_LIGHTGREY);
+
+  if (test.running)
+  {
+    String dots = "";
+    for (uint32_t i = 0; i < (millis() / TEST_REFRESH_MS) % 4; i++)
+      dots += ".";
+    displayPrintCentered("Prova in corso", 130, 2, RGB565_YELLOW);
+    displayPrintCentered(dots, 154, 2, RGB565_YELLOW);
+  }
+  else
+  {
+    displayPrintCentered(test.ok ? "RIUSCITO" : "NON RIUSCITO", 116, 3, test.ok ? RGB565_GREEN : RGB565_RED);
+    printWrapped(test.message, 150, 3, RGB565_WHITE);
+  }
+  displayPrintCentered("SW indietro", 224, 1, RGB565_LIGHTGREY);
   displayFlush();
 }
 
@@ -680,6 +772,32 @@ void remoteMenuUpdate(J_DIRECTION direction, bool confirmPressed, uint32_t heldM
     if ((int32_t)(now - screenUntilMs) >= 0)
       showScreen(MENU_SCREEN::LIST);
     break;
+
+  case MENU_SCREEN::DEVICE_TEST:
+  {
+    if (confirmPressed)
+    {
+      remoteMenuClose(); // aperta dall'app: si torna alla schermata normale (la prova, se in corso, continua)
+      break;
+    }
+    MenuDeviceTest test;
+    if (callbacks.deviceTest != nullptr)
+      callbacks.deviceTest(test);
+    if (!test.running)
+    {
+      if (testEndedMs == 0)
+        testEndedMs = now;
+      else if (now - testEndedMs >= APP_SEARCH_RESULT_MS)
+      {
+        remoteMenuClose();
+        break;
+      }
+    }
+    if (test.running != testShownRunning || (test.running && now - lastDrawMs >= TEST_REFRESH_MS))
+      dirty = true;
+    testShownRunning = test.running;
+    break;
+  }
   }
 
   if (!dirty)
@@ -709,6 +827,9 @@ void remoteMenuUpdate(J_DIRECTION direction, bool confirmPressed, uint32_t heldM
     break;
   case MENU_SCREEN::ERROR_MESSAGE:
     drawError();
+    break;
+  case MENU_SCREEN::DEVICE_TEST:
+    drawDeviceTest();
     break;
   }
 }

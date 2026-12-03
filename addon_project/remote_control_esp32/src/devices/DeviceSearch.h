@@ -2,6 +2,7 @@
 #define DEVICE_SEARCH_H
 
 #include <Arduino.h>
+#include <vector>
 
 // Ricerca degli ESP32 sulla rete (voce RICERCA ESP32 del menu, comando seriale "search"):
 //  1) ARP su tutta la sottorete (al massimo /24): broadcast, poi unicast ai MAC conosciuti non trovati
@@ -38,7 +39,9 @@ struct DeviceSearchStatus
 };
 
 // dryRun = true: cerca e riferisce, senza scrivere il file. false + error se non puo' partire.
-bool deviceSearchStart(bool dryRun, bool sdAvailable, String &error);
+// extraMacs: MAC da cercare anche in unicast oltre a quelli della lista (al massimo ESP_DEVICES_MAX), per trovare
+// dispositivi nuovi in modem sleep che non ricevono i broadcast: l'app manda quelli che conosce.
+bool deviceSearchStart(bool dryRun, bool sdAvailable, String &error, const std::vector<String> &extraMacs = {});
 void deviceSearchCancel();
 const DeviceSearchStatus &deviceSearchStatus();
 // true UNA volta quando la ricerca e' finita (DONE, FAILED, CANCELLED)

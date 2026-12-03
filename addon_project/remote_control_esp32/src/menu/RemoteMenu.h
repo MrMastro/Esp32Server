@@ -34,8 +34,21 @@ struct MenuInfoPage
   String holdAction;             // azione di SW tenuto premuto ("abilita" / "disabilita"); vuota = nessuna
 };
 
+// Prova del collegamento con un MastroDevice avviata dall'app (POST /api/v1/testDevice)
+struct MenuDeviceTest
+{
+  bool running = false;
+  bool ok = false;
+  String deviceName, ip, macAdress;
+  String mode;    // "ESP-NOW" / "API-CALL"
+  String message; // esito (vuoto durante la prova)
+  uint16_t color = 0xFFFF; // pallino (RGB565): colore riportato dal dispositivo, se noto
+};
+
 struct RemoteMenuCallbacks
 {
+  // Prova del collegamento: stato attuale (chiamata DENTRO il lock, come tutto il menu)
+  void (*deviceTest)(MenuDeviceTest &test) = nullptr;
   // Pagine della voce INFO (richiamata a ogni ridisegno: i valori, es. RSSI, restano aggiornati)
   std::vector<MenuInfoPage> (*infoPages)() = nullptr;
   // Pagine della voce DISPOSITIVI ESP32 (una per dispositivo, aggiornate come quelle di INFO)
@@ -69,6 +82,10 @@ void remoteMenuClose();
 // (accende lo schermo). Finita senza modifiche, l'esito resta qualche secondo e poi il menu si chiude da solo
 // (SW lo chiude subito); con il file cambiato resta "Salvato: riavvio..." fino al riavvio.
 void remoteMenuShowSearch();
+
+// Prova del collegamento avviata dall'app (pulsante con l'antenna): schermata PROVA COLLEGAMENTO con il dispositivo
+// e, finita, l'esito; dopo qualche secondo il menu si chiude da solo (SW lo chiude subito).
+void remoteMenuShowDeviceTest();
 
 // Un giro del menu: direction = joystick.read() (letta con il toggle BUTTON disattivato),
 // confirmPressed = pressione di SW senza BOOT. Ridisegna solo se serve. Puo' chiudere il menu da solo

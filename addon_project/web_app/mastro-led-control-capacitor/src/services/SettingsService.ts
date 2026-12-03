@@ -37,9 +37,11 @@ const SettingsService = {
   saveSettings: (host: string, settings: object, credentials: Credentials) =>
     HttpUtils.postAuthorized(host, ConstantApiList.saveSettigsApi, settings, credentials),
 
-  // MastroRemote: avvia la ricerca dei MastroDevices (come RICERCA ESP32 del suo menu)
-  startDeviceSearch: (host: string, credentials: Credentials) =>
-    HttpUtils.postAuthorized(host, ConstantApiList.searchDevicesApi, {}, credentials),
+  // MastroRemote: avvia la ricerca dei MastroDevices (come RICERCA ESP32 del suo menu). macAdresses: MAC che l'app
+  // conosce, che il telecomando cerca anche in unicast (sugli hotspot i dispositivi nuovi in modem sleep non
+  // rispondono ai broadcast)
+  startDeviceSearch: (host: string, credentials: Credentials, macAdresses: string[] = []) =>
+    HttpUtils.postAuthorized(host, ConstantApiList.searchDevicesApi, { macAdresses }, credentials),
 
   async getDeviceSearch(host: string, credentials: Credentials): Promise<DeviceSearchStatus> {
     const { data } = await HttpUtils.getAuthorized(host, ConstantApiList.searchDevicesApi, credentials)
@@ -47,6 +49,34 @@ const SettingsService = {
     if (!status?.phase) throw new GenericErrorException('Risposta non valida dal telecomando')
     return status
   },
+
+  // MastroRemote: prova il collegamento con un MastroDevice (dati della finestra, anche non salvati)
+  startDeviceTest: (host: string, target: DeviceTestTarget, credentials: Credentials) =>
+    HttpUtils.postAuthorized(host, ConstantApiList.testDeviceApi, target, credentials),
+
+  async getDeviceTest(host: string, credentials: Credentials): Promise<DeviceTestStatus> {
+    const { data } = await HttpUtils.getAuthorized(host, ConstantApiList.testDeviceApi, credentials)
+    const status = (typeof data === 'string' ? JSON.parse(data) : data)?.data
+    if (!status?.phase) throw new GenericErrorException('Risposta non valida dal telecomando')
+    return status
+  },
+}
+
+export interface DeviceTestTarget {
+  deviceName: string
+  ip: string
+  macAdress: string
+  devicePassword: string
+}
+
+// Stato di GET /api/v1/testDevice del MastroRemote
+export interface DeviceTestStatus {
+  phase: 'IDLE' | 'RUNNING' | 'DONE'
+  ok: boolean
+  mode: 'ESP_NOW' | 'API_CALL'
+  macAdress: string
+  message: string
+  deviceColor: string // colore riportato dal dispositivo (vuoto se la prova non è riuscita)
 }
 
 // Stato di GET /api/v1/searchDevices del MastroRemote
