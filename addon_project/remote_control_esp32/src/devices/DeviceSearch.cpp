@@ -9,6 +9,7 @@
 #include <lwip/priv/tcpip_priv.h>
 #include "DeviceRole.h"
 #include "EspDevices.h"
+#include "settings/DeviceColor.h"
 #include "storage/SdStorage.h"
 #include "system/ExclusiveExecution.h"
 #include "system/Log.h"
@@ -34,6 +35,7 @@ struct Host
 struct FoundDevice
 {
   String name, ip, mac;
+  String color; // deviceColor di getInfoHello (vuoto se il firmware non lo manda)
 };
 
 static DeviceSearchStatus status;
@@ -248,17 +250,26 @@ static bool mergeAndSave(const std::vector<FoundDevice> &found, String &error)
       matched[i] = true;
       String oldIp = item["ip"] | "";
       String oldName = item["deviceName"] | "";
+      String oldColor = espDevicesColorOf(item);
+      bool colorChanged = found[i].color.length() > 0 && found[i].color != oldColor;
       // il nome serve all'accoppiamento: se quello nel file e' vecchio il dispositivo risponde 401
-      if (oldIp != found[i].ip || oldName != found[i].name)
+      if (oldIp != found[i].ip || oldName != found[i].name || colorChanged)
       {
         status.report += "  aggiornato " + found[i].name + " (" + mac + "):";
         if (oldIp != found[i].ip)
           status.report += " ip " + oldIp + " -> " + found[i].ip;
         if (oldName != found[i].name)
           status.report += " nome " + oldName + " -> " + found[i].name;
+        if (colorChanged)
+          status.report += " colore " + oldColor + " -> " + found[i].color;
         status.report += "\n";
         item["ip"] = found[i].ip;
         item["deviceName"] = found[i].name;
+        if (colorChanged)
+        {
+          item.remove("color"); // nome dei file precedenti
+          item["deviceColor"] = found[i].color;
+        }
         status.updated++;
       }
       else
@@ -287,7 +298,7 @@ static bool mergeAndSave(const std::vector<FoundDevice> &found, String &error)
     item["deviceName"] = found[i].name;
     item["ip"] = found[i].ip;
     item["macAdress"] = found[i].mac;
-    item["color"] = "#FFFFFF";
+    item["deviceColor"] = found[i].color.length() > 0 ? found[i].color : String(DEVICE_COLOR_DEFAULT);
     item["devicePassword"] = "";
     item["enable"] = true;
     status.added++;
@@ -341,6 +352,8 @@ static bool askHello(const Host &host, FoundDevice &device)
     device.mac.trim();
     device.mac.toUpperCase();
     device.ip = ip; // quello a cui ha risposto
+    String color = doc["deviceColor"] | "";
+    device.color = color.length() > 0 ? deviceColorNormalize(color) : "";
     return device.name.length() > 0 && parseMac(device.mac, mac);
   }
   return false;

@@ -29,6 +29,19 @@
           </div>
         </div>
 
+        <!-- assente nei firmware più vecchi -->
+        <div v-if="form.deviceColor !== undefined" class="d-xl-flex flex-row justify-content-xl-center align-items-xl-center ContainAction">
+          <div class="container d-xl-flex containerLabel" style="height: auto; max-height: 25px;">
+            <label class="form-label form-label-title" for="device-color" style="font-size: 12px; text-align: left; min-width: 90px;">Colore Dispositivo</label>
+          </div>
+          <div class="text-center d-xl-flex flex-column justify-content-xl-center align-items-xl-center containerOfComponent">
+            <div class="text-center d-xl-flex justify-content-xl-center align-items-xl-center">
+              <input id="device-color" :value="form.deviceColor" type="color" class="colorInput"
+                @input="form.deviceColor = $event.target.value.toUpperCase()" />
+            </div>
+          </div>
+        </div>
+
         <div class="d-xl-flex flex-row justify-content-xl-center align-items-xl-center ContainAction">
           <div class="container containerLabel" style="height: auto; max-height: 25px;">
             <label class="form-label text-center form-label-title" style="font-size: 12px; text-align: left; min-width: 90px;">Tipologia di comunicazione</label>
@@ -336,3 +349,12 @@ const modeWarning = computed(() => {
 </script>
 
 <style scoped src="./settingsModal.css"></style>
+<style scoped>
+.colorInput {
+  width: 60px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  background: none;
+}
+</style>

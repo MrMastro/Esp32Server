@@ -48,10 +48,11 @@ Ogni firmware caricato deve contenere l'OTA, altrimenti si torna all'upload via 
 
 `GET http://<ip>/api/v1/getInfoHello`, senza autenticazione: identifica il telecomando, nello stesso formato
 degli ESP32 con i LED. Il campo `role` li distingue: `MastroRemote` (telecomando) o `MastroDevice` (LED).
-Non risponde in modalità SD (`microsd`).
+`deviceColor` è il colore del dispositivo che risponde (`deviceColor` delle sue impostazioni, `#RRGGBB`; assente nei
+firmware precedenti). Non risponde in modalità SD (`microsd`).
 
 ```json
-{ "deviceName": "ESP32_Remote", "ip": "192.168.4.1", "macAdress": "AA:BB:CC:DD:EE:FF", "role": "MastroRemote" }
+{ "deviceName": "ESP32_Remote", "ip": "192.168.4.1", "macAdress": "AA:BB:CC:DD:EE:FF", "role": "MastroRemote", "deviceColor": "#FFFFFF" }
 ```
 
 La **RICERCA ESP32** del menu ignora chi risponde con `MastroRemote`.
@@ -186,6 +187,7 @@ i singoli campi mancanti nel file prendono il valore di default.
 | `mode` | `remote_control` | Funzione del dispositivo (per ora solo `remote_control`) |
 | `deviceName` | `ESP32_Device` | Hostname in rete (e nome per l'OTA) |
 | `devicePassword` | `esp32password` | Password per l'OTA e per l'API delle impostazioni |
+| `deviceColor` | `#FFFFFF` | Colore del telecomando, `#RRGGBB`, restituito da `getInfoHello` (per ora non si vede da nessuna parte) |
 | `ota_upload` | `false` | `true` = OTA via WiFi attivo (upload da PlatformIO) |
 | `communicationMode` | `AP_MODE` | `AP_MODE` o `WIFI_MODE` |
 | `debug` | `false` | `true`: log informativi sulla seriale (avvio, WiFi, joystick wireless, tempi `t=...`). `false`: escono solo warning, errori, le risposte ai comandi seriali e la configurazione all'avvio, e il telecomando è più reattivo (come `debug` nel progetto principale) |
@@ -218,7 +220,7 @@ Lista dei dispositivi conosciuti (ESP32 del progetto principale), compilata a ma
 
 ```json
 [
-  { "deviceName": "MastroDevice", "ip": "172.17.252.192", "macAdress": "14:33:5C:02:7B:A0", "color": "#52A3BA",
+  { "deviceName": "MastroDevice", "ip": "172.17.252.192", "macAdress": "14:33:5C:02:7B:A0", "deviceColor": "#52A3BA",
     "devicePassword": "password_del_dispositivo" }
 ]
 ```
@@ -228,13 +230,13 @@ Lista dei dispositivi conosciuti (ESP32 del progetto principale), compilata a ma
 | `deviceName` | `deviceName` del `settings.json` del dispositivo: **deve coincidere** (serve per l'accoppiamento) |
 | `ip` | Indirizzo del dispositivo (obbligatorio) |
 | `macAdress` | MAC atteso nella risposta: identifica il dispositivo (obbligatorio, maiuscole/minuscole indifferenti) |
-| `color` | Colore del pallino a schermo, `#RRGGBB` (se manca o non è valido: bianco) |
+| `deviceColor` | Colore del pallino a schermo, `#RRGGBB` (se manca o non è valido: bianco; nei file precedenti si chiamava `color`, ancora letto). **Non si sceglie qui**: è il `deviceColor` delle impostazioni del dispositivo, che il telecomando copia nel file quando lo riceve (risposta dell'accoppiamento; `getInfoHello` in API-CALL e in RICERCA ESP32). Dall'app non si modifica |
 | `devicePassword` | `devicePassword` del `settings.json` del dispositivo (se manca il dispositivo non viene contattato) |
 | `enable` | `false` = disabilitato: niente pallino, accoppiamento né comandi; resta nella lista del menu (DISATTIVATO) e RICERCA ESP32 ne aggiorna l'`ip`. Se manca: `true` |
 
 I dispositivi vengono contattati **all'avvio, come ultima cosa**, in un task in background (lo schermo resta attivo), direttamente con l'accoppiamento del joystick wireless (`POST http://<ip>/api/v1/remote/pair`, vedi [docs/WIRELESS_JOYSTICK.md](docs/WIRELESS_JOYSTICK.md)): un dispositivo è **online** se risponde, **accoppiato** se accetta `deviceName` e `devicePassword` e il MAC coincide. Chi non risponde viene ritentato una volta (timeout 7 s per tentativo), perché il primo contatto dopo l'avvio spesso fallisce. L'esito è nel log seriale (`[Devices] ...`, `[Wireless] ...`) e nel comando `devices`.
 
-A schermo, sotto l'intestazione, c'è un pallino per dispositivo nel suo `color`: **vuoto** = offline, **mezzo pieno** = online, **pieno** = collegato (da fare).
+A schermo, sotto l'intestazione, c'è un pallino per dispositivo nel suo `deviceColor`: **vuoto** = offline, **mezzo pieno** = online, **pieno** = collegato (da fare).
 
 Nota: il modem sleep (risparmio energetico WiFi) del telecomando viene spento durante l'accoppiamento HTTP: con il modem sleep attivo su entrambi gli ESP32 il primo contatto diretto tra loro falliva. A riposo è attivo (vedi `remoteModemSleep` in `wireless.json`).
 

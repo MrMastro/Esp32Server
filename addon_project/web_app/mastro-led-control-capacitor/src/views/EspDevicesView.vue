@@ -31,7 +31,8 @@
 
     <div v-for="(device, i) in devices" :key="keyOf(device)" class="card device" :class="{ off: !device.enable }">
       <div class="deviceHeader">
-        <span class="dot" :style="{ background: device.color }"></span>
+        <span class="dot" :style="{ background: device.deviceColor ?? device.color ?? '#FFFFFF' }"
+          title="Colore del MastroDevice: si cambia nelle sue impostazioni"></span>
         <span class="name">{{ device.deviceName || 'Nuovo MastroDevice' }}</span>
         <button class="iconButton" type="button" aria-label="Rimuovi MastroDevice" @click="devices.splice(i, 1)">
           <svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" /></svg>
@@ -54,10 +55,6 @@
         <span>Password</span>
         <PasswordInput v-model="device.devicePassword" maxlength="64" aria-label="Password" />
       </div>
-      <label class="field">
-        <span>Colore</span>
-        <input :value="device.color" type="color" @input="device.color = $event.target.value.toUpperCase()" />
-      </label>
       <label class="field">
         <span>Abilitato</span>
         <input v-model="device.enable" class="form-check-input enable" type="checkbox" />
@@ -86,6 +83,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, toRaw, w
 import { Modal } from 'bootstrap'
 import PasswordInput from './PasswordInput.vue'
 import { ConnectionInfo } from '../models/Esp32Model'
+import { DEVICE_COLOR_DEFAULT } from '../models/InfoEsp32Model'
 import { applyKnown, compareKnown, ESP_DEVICES_MAX, normalizeMac, validateEspDevices } from '../models/EspDeviceModel'
 
 // Dispositivi comandati da un MastroRemote: finestra con salvataggio indipendente dalle impostazioni.
@@ -134,7 +132,7 @@ const keyOf = (device) => {
 }
 
 async function add() {
-  devices.push({ deviceName: '', ip: '', macAdress: '', color: '#FFFFFF', devicePassword: '', enable: true })
+  devices.push({ deviceName: '', ip: '', macAdress: '', deviceColor: DEVICE_COLOR_DEFAULT, devicePassword: '', enable: true })
   await nextTick()
   const cards = document.querySelectorAll('.modal.show .device')
   const last = cards[cards.length - 1]

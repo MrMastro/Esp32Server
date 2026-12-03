@@ -193,8 +193,6 @@ static bool pairDevice(int index, const EspDevice &device)
   state.deviceName = device.deviceName;
   state.ip = device.ip;
   state.macAdress = device.macAdress;
-  state.color = device.color;
-  state.color565 = device.color565;
 
   WirelessSession session;
   String error;
@@ -258,6 +256,7 @@ static bool pairDevice(int index, const EspDevice &device)
     connectingStartMs = millis(); // lo slider attende il primo HEARTBEAT_ACK da qui
     wirelessSessionSet(session); // sostituisce la sessione precedente; primo heartbeat subito
     resetRetry(index);
+    espDevicesUpdateColor(device.macAdress, session.deviceColor);
   }
   else
   {

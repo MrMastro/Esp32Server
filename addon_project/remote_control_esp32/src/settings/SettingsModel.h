@@ -5,6 +5,7 @@
 #include <ArduinoJson.h>
 #include "CommandTransportMode.h"
 #include "WifiNetworks.h"
+#include "DeviceColor.h"
 
 // Impostazioni generali, lette da /config/main_settings.json sulla microSD.
 // Stessi nomi dei campi di SettingsModel del progetto principale (solo quelli utili al telecomando),
@@ -15,6 +16,7 @@ public:
   String mode;              // "remote_control" (vedi DeviceMode.h)
   String deviceName;        // hostname in rete (e nome per l'OTA)
   String devicePassword;    // password per l'OTA e per l'API delle impostazioni
+  String deviceColor;       // colore del telecomando, "#RRGGBB" (vedi DeviceColor.h): restituito da getInfoHello
   String communicationMode; // "AP_MODE" | "WIFI_MODE" (vedi CommunicationMode.h)
   bool debug;
   String ssidAP;

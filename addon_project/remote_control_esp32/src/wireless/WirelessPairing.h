@@ -19,6 +19,7 @@ struct WirelessSession
   uint8_t deviceMac[WIRELESS_MAC_LEN] = {0};
   uint8_t sessionKey[WIRELESS_SESSION_KEY_LEN] = {0};
   uint8_t channel = 0;   // canale WiFi riportato dal dispositivo
+  String deviceColor;    // colore riportato dal dispositivo ("#RRGGBB"; vuoto se il suo firmware non lo manda)
   uint32_t pairedMs = 0; // millis() dell'accoppiamento
   uint32_t txSeq = 0;    // ultimo seq inviato (riparte da 0 a ogni accoppiamento: il primo pacchetto ha seq 1)
 

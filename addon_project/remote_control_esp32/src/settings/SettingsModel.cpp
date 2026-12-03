@@ -9,6 +9,7 @@ SettingsModel SettingsModel::getDefault()
   defaultSettings.mode = "remote_control";
   defaultSettings.deviceName = "ESP32_Device";
   defaultSettings.devicePassword = "esp32password";
+  defaultSettings.deviceColor = DEVICE_COLOR_DEFAULT;
   defaultSettings.communicationMode = "AP_MODE";
   defaultSettings.debug = false;
 
@@ -29,6 +30,7 @@ void SettingsModel::fromJson(const JsonDocument &doc)
   mode = doc["mode"] | mode;
   deviceName = doc["deviceName"] | deviceName;
   devicePassword = doc["devicePassword"] | devicePassword;
+  deviceColor = doc["deviceColor"] | deviceColor;
   communicationMode = doc["communicationMode"] | communicationMode;
   debug = doc["debug"] | debug;
   ssidAP = doc["ssidAP"] | ssidAP;
@@ -43,6 +45,7 @@ void SettingsModel::toJson(JsonDocument &doc) const
   doc["mode"] = mode;
   doc["deviceName"] = deviceName;
   doc["devicePassword"] = devicePassword;
+  doc["deviceColor"] = deviceColor;
   doc["communicationMode"] = communicationMode;
   doc["debug"] = debug;
   doc["ssidAP"] = ssidAP;

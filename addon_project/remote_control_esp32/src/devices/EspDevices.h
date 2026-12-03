@@ -12,12 +12,14 @@ struct eth_addr;
 // Dispositivi conosciuti (ESP32 del progetto principale), letti da /config/espDevices.json:
 // Al massimo ESP_DEVICES_MAX dispositivi (quelli in più vengono ignorati).
 // [
-//   { "deviceName": "Esp32Server", "ip": "172.17.252.192", "macAdress": "14:33:5C:02:7B:A0", "color": "#52A3BA",
+//   { "deviceName": "Esp32Server", "ip": "172.17.252.192", "macAdress": "14:33:5C:02:7B:A0", "deviceColor": "#52A3BA",
 //     "devicePassword": "...", "enable": true },
 //   ...
 // ]
 // La lista può essere vuota ([]) o il file assente: in quel caso non ci sono dispositivi.
-// color: colore del pallino a schermo, "#RRGGBB" (se manca o non è valido: bianco)
+// deviceColor: colore del pallino a schermo, "#RRGGBB" (se manca o non è valido: bianco; nei file precedenti
+//              si chiamava "color", ancora letto). Non si sceglie qui: e' il deviceColor delle impostazioni del
+//              dispositivo, copiato a ogni accoppiamento (o getInfoHello in API-CALL e nella ricerca).
 // devicePassword: devicePassword del settings.json di quel dispositivo, per l'accoppiamento del
 //                 joystick wireless (se manca il dispositivo viene contattato ma non accoppiato)
 // enable: false = dispositivo disabilitato (se manca: true)
@@ -28,8 +30,9 @@ struct EspDevice
   String deviceName;
   String ip;
   String macAdress;
-  String color;
-  uint16_t color565 = 0xFFFF; // color convertito per il display (RGB565)
+  // deviceColor convertito per il display (RGB565). Cambia dopo l'avvio quando il dispositivo comunica un colore
+  // nuovo: si scrive nel lock, chi disegna lo legge anche fuori (come enable)
+  volatile uint16_t color565 = 0xFFFF;
   String devicePassword;
   // false = disabilitato: nessun pallino, nessun accoppiamento ne' comando (resta nella lista del menu e nella
   // ricerca). Unico campo che cambia dopo l'avvio: si scrive nel lock, gli altri task lo leggono anche fuori.
@@ -53,8 +56,7 @@ struct EspDeviceState
   String deviceName;
   String ip;
   String macAdress;
-  String color;
-  uint16_t color565 = 0xFFFF;
+  String deviceColor;         // "#RRGGBB"; vuoto in espDevicesSetState = resta quello attuale
   ESP_DEVICE_STATUS status = ESP_DEVICE_STATUS::OFFLINE; // ONLINE se ha risposto all'accoppiamento
   String error = "";          // motivo per cui è offline (vuoto se online)
   uint32_t lastCheckMs = 0;   // millis() dell'ultimo controllo (0 = mai controllato)
@@ -81,6 +83,13 @@ bool espDevicesSaveFile(JsonDocument &doc, String &error);
 
 // Aggiorna lo stato condiviso di un dispositivo (chiamare DENTRO takeExclusiveExecution()).
 void espDevicesSetState(const EspDeviceState &state);
+
+// deviceColor di un elemento di espDevices.json, normalizzato ("color" nei file precedenti; mancante: bianco)
+String espDevicesColorOf(JsonObjectConst item);
+
+// Colore comunicato dal dispositivo (risposta dell'accoppiamento o di getInfoHello): se e' cambiato aggiorna
+// pallino, stato ed espDevices.json. Vuoto = firmware senza deviceColor: niente cambia. DENTRO il lock.
+void espDevicesUpdateColor(const String &macAdress, const String &deviceColor);
 
 // POST http://<ip><path> con body JSON (bloccante, fino a timeoutMs). false + error se non c'e' risposta HTTP.
 bool espDevicesHttpPost(const String &ip, const char *path, const String &jsonBody, uint32_t timeoutMs,

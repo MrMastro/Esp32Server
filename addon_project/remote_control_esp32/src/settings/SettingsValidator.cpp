@@ -10,6 +10,7 @@ static const char *AUTH_PASSWORD = "devicePassword";
 // deviceName e devicePassword non ci sono: nella richiesta servono per l'autenticazione.
 static const char *EDITABLE_KEYS[] = {
   "mode",
+  "deviceColor",
   "communicationMode",
   "debug",
   "ssidAP",
@@ -64,6 +65,10 @@ String validateSettingsValue(const String &key, JsonVariantConst value)
   if (key == "devicePassword")
   {
     return (s.length() >= 1 && s.length() <= 64) ? "" : "devicePassword deve avere da 1 a 64 caratteri";
+  }
+  if (key == "deviceColor")
+  {
+    return deviceColorIsValid(s) ? "" : "deviceColor deve essere nel formato #RRGGBB";
   }
   if (key == "mode")
   {

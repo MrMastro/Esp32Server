@@ -246,7 +246,7 @@ entrambi, come il login.
     "deviceName": "MastroDevice",
     "ip": "172.17.252.192",
     "macAdress": "14:33:5C:02:7B:A0",
-    "color": "#52A3BA",
+    "deviceColor": "#52A3BA",
     "devicePassword": "password_del_dispositivo"
   }
 ]
@@ -275,9 +275,14 @@ Risposta `200`:
   "deviceNonce": "<16 byte casuali, hex>",
   "channel": 6,
   "macAdress": "14:33:5C:02:7B:A0",
-  "protocolVersion": 1
+  "protocolVersion": 1,
+  "deviceColor": "#52A3BA"
 }
 ```
+
+`deviceColor` è il colore delle impostazioni del dispositivo (`#RRGGBB`): il telecomando lo usa per il pallino e,
+se è cambiato, lo copia in `espDevices.json`. Assente nei firmware precedenti: il pallino resta com'era. Non fa parte
+della chiave di sessione, quindi `protocolVersion` non cambia.
 
 Errori: `400` richiesta non valida, `401` credenziali errate, `403` `enableJoystick` o `remoteControlWireless` disattivato
 sul dispositivo, `409` versione di protocollo non supportata.

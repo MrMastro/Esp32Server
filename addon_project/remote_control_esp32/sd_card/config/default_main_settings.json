@@ -2,6 +2,7 @@
   "mode": "remote_control",
   "deviceName": "ESP32_Remote",
   "devicePassword": "esp32password",
+  "deviceColor": "#FFFFFF",
   "communicationMode": "AP_MODE",
   "debug": true,
   "ssidAP": "ESP32_Remote_AP",

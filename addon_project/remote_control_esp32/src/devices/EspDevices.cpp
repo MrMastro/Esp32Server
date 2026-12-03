@@ -3,7 +3,9 @@
 #include <ArduinoJson.h>
 #include <SD.h>
 #include <WiFi.h>
+#include "settings/DeviceColor.h"
 #include "storage/SdStorage.h"
+#include "system/Log.h"
 #include <lwip/etharp.h>
 #include <lwip/tcpip.h>
 #include <lwip/priv/tcpip_priv.h> // tcpip_api_call
@@ -29,23 +31,18 @@ String espDeviceStatusToString(ESP_DEVICE_STATUS status)
   }
 }
 
-// "#RRGGBB" (o "RRGGBB") -> RGB565; false se il formato non è valido
-static bool hexColorTo565(String hex, uint16_t &out)
+// "#RRGGBB" valido (normalizzato) -> RGB565
+static uint16_t colorTo565(const String &color)
 {
-  hex.trim();
-  if (hex.startsWith("#"))
-    hex = hex.substring(1);
-  if (hex.length() != 6)
-    return false;
-  for (size_t i = 0; i < hex.length(); i++)
-  {
-    if (!isHexadecimalDigit(hex[i]))
-      return false;
-  }
-  uint32_t rgb = strtoul(hex.c_str(), nullptr, 16);
+  uint32_t rgb = strtoul(color.c_str() + 1, nullptr, 16);
   uint8_t r = (rgb >> 16) & 0xFF, g = (rgb >> 8) & 0xFF, b = rgb & 0xFF;
-  out = ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3);
-  return true;
+  return ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3);
+}
+
+String espDevicesColorOf(JsonObjectConst item)
+{
+  JsonVariantConst value = item["deviceColor"].isNull() ? item["color"] : item["deviceColor"];
+  return deviceColorNormalize(value | "");
 }
 
 static String normalizeMac(String mac)
@@ -105,11 +102,10 @@ bool espDevicesLoad(const char *path, bool sdAvailable, String *info)
     device.deviceName = item["deviceName"] | "";
     device.ip = item["ip"] | "";
     device.macAdress = normalizeMac(item["macAdress"] | "");
-    device.color = item["color"] | "";
+    String color = espDevicesColorOf(item);
+    device.color565 = colorTo565(color);
     device.devicePassword = item["devicePassword"] | "";
     device.enable = item["enable"] | true;
-    if (!hexColorTo565(device.color, device.color565))
-      device.color565 = 0xFFFF; // colore mancante o non valido: bianco
     if (device.ip.length() == 0 || device.macAdress.length() == 0)
     {
       skipped++;
@@ -121,8 +117,7 @@ bool espDevicesLoad(const char *path, bool sdAvailable, String *info)
     state.deviceName = device.deviceName;
     state.ip = device.ip;
     state.macAdress = device.macAdress;
-    state.color = device.color;
-    state.color565 = device.color565;
+    state.deviceColor = color;
     state.error = "mai controllato";
     devicesState[device.macAdress] = state;
   }
@@ -479,7 +474,60 @@ void espDevicesSetState(const EspDeviceState &state)
   EspDeviceState &current = devicesState[state.macAdress];
   if (current.status != state.status)
     stateVersion++;
+  String color = current.deviceColor;
   current = state;
+  if (current.deviceColor.length() == 0)
+    current.deviceColor = color;
+}
+
+void espDevicesUpdateColor(const String &macAdress, const String &deviceColor)
+{
+  if (deviceColor.length() == 0)
+    return; // firmware del dispositivo senza deviceColor
+  String color = deviceColorNormalize(deviceColor);
+  auto it = devicesState.find(macAdress);
+  if (it == devicesState.end() || it->second.deviceColor == color)
+    return;
+
+  it->second.deviceColor = color;
+  for (EspDevice &device : devices)
+  {
+    if (device.macAdress == macAdress)
+      device.color565 = colorTo565(color);
+  }
+  stateVersion++; // il pallino cambia colore
+
+  // copia in espDevices.json: dopo un riavvio il pallino ha gia' il colore giusto, anche a dispositivo spento
+  JsonDocument doc;
+  File in = SD.open(SD_ESP_DEVICES, FILE_READ);
+  if (!in)
+  {
+    logWarning("[Devices] " + it->second.deviceName + ": nuovo colore " + color + " non salvato (lettura da SD fallita)");
+    return;
+  }
+  DeserializationError parseError = deserializeJson(doc, in);
+  in.close();
+  String error = parseError || !doc.is<JsonArray>() ? "espDevices.json errato" : "";
+  bool found = false;
+  if (error.length() == 0)
+  {
+    for (JsonObject item : doc.as<JsonArray>())
+    {
+      if (normalizeMac(item["macAdress"] | "") != macAdress)
+        continue;
+      item.remove("color"); // nome dei file precedenti
+      item["deviceColor"] = color;
+      found = true;
+    }
+    if (!found)
+      error = "non trovato nel file";
+    else if (doc.overflowed())
+      error = "memoria insufficiente";
+  }
+  if (error.length() == 0 && espDevicesSaveFile(doc, error))
+    logInfo("[Devices] " + it->second.deviceName + ": nuovo colore " + color);
+  else
+    logWarning("[Devices] " + it->second.deviceName + ": nuovo colore " + color + " non salvato (" + error + ")");
 }
 
 String espDevicesProbe(const String &ip, const char *path)
@@ -508,7 +556,7 @@ String espDevicesStateToJson()
     item["deviceName"] = state.deviceName;
     item["ip"] = state.ip;
     item["macAdress"] = state.macAdress;
-    item["color"] = state.color;
+    item["deviceColor"] = state.deviceColor;
     item["status"] = espDeviceStatusToString(state.status);
     if (state.error.length() > 0)
       item["error"] = state.error;

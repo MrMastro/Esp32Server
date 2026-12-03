@@ -1,4 +1,5 @@
 import { validateWifiNetworks, type WifiNetwork } from './WifiNetworkModel'
+import { isDeviceColor } from './InfoEsp32Model'
 
 // Rispecchia src/models/settingModel/SettingsModel.h del firmware Esp32Server.
 export interface LedSettings {
@@ -25,6 +26,8 @@ export interface JoystickSettings {
 export default interface SettingsModel {
   deviceName: string
   devicePassword: string
+  // #RRGGBB; assente nei firmware più vecchi
+  deviceColor?: string
   communicationMode: string
   debug: boolean
   initialEffect: string
@@ -86,6 +89,7 @@ export const validateSettings = (s: SettingsModel): string | null => {
   if (!s.wifiNetworks) required.push(['Nome rete', s.ssidWIFI], ['Password rete', s.passwordWIFI])
   const empty = required.find(([, value]) => !value)
   if (empty) return `${empty[0]}: campo obbligatorio`
+  if (s.deviceColor !== undefined && !isDeviceColor(s.deviceColor)) return 'Colore Dispositivo: non valido (#RRGGBB)'
   const wifiError = validateWifiNetworks(s.wifiNetworks ?? [])
   if (wifiError) return wifiError
   // WPA2: con una password più corta l'access point non parte

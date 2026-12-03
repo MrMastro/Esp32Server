@@ -1,11 +1,14 @@
 import type { Esp32Model } from './Esp32Model'
+import { normalizeDeviceColor } from './InfoEsp32Model'
 
 // MastroDevice comandato dal telecomando: espDevices.json. Stessi limiti di RemoteSettingsStore.cpp.
 export interface EspDevice {
   deviceName: string
   ip: string
   macAdress: string
-  color: string // pallino sullo schermo del telecomando, #RRGGBB
+  // pallino sullo schermo del telecomando, #RRGGBB: non si modifica qui, è il colore delle impostazioni del
+  // MastroDevice, che il telecomando riceve a ogni accoppiamento (per un dispositivo nuovo si invia quello noto all'app)
+  deviceColor?: string
   devicePassword: string
   enable: boolean
 }
@@ -27,7 +30,6 @@ export const validateEspDevices = (devices: EspDevice[]): string | null => {
     if (bytes(d.deviceName) > 32) return `${label}: il nome può avere al massimo 32 caratteri`
     if (!IP.test(d.ip) || d.ip === '0.0.0.0') return `${label}: indirizzo IP non valido`
     if (!MAC.test(normalizeMac(d.macAdress))) return `${label}: MAC non valido (AA:BB:CC:DD:EE:FF)`
-    if (!/^#[0-9a-f]{6}$/i.test(d.color)) return `${label}: colore non valido`
     if (bytes(d.devicePassword) > 64) return `${label}: la password può avere al massimo 64 caratteri`
     const other = devices.findIndex((o) => normalizeMac(o.macAdress) === normalizeMac(d.macAdress))
     if (other < i) return `${label}: stesso MAC di ${devices[other].deviceName || `MastroDevice ${other + 1}`}`
@@ -58,9 +60,9 @@ export const compareKnown = (known: Esp32Model, devices: EspDevice[], password: 
 // Aggiunge o aggiorna: di un dispositivo già presente non si toccano colore e abilitazione,
 // e la password solo se l'app la conosce.
 export const applyKnown = ({ known, index }: KnownDevice, devices: EspDevice[], password: string) => {
-  const { deviceName, ip, macAdress } = known.infoConnection!
+  const { deviceName, ip, macAdress, deviceColor } = known.infoConnection!
   if (index < 0) {
-    devices.push({ deviceName, ip, macAdress: normalizeMac(macAdress), color: '#FFFFFF', devicePassword: password, enable: true })
+    devices.push({ deviceName, ip, macAdress: normalizeMac(macAdress), deviceColor: normalizeDeviceColor(deviceColor), devicePassword: password, enable: true })
   } else {
     Object.assign(devices[index], { deviceName, ip }, password && { devicePassword: password })
   }

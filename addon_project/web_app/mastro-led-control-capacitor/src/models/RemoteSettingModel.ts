@@ -1,5 +1,6 @@
 import type { EspDevice } from './EspDeviceModel'
 import { validateWifiNetworks, type WifiNetwork } from './WifiNetworkModel'
+import { isDeviceColor } from './InfoEsp32Model'
 
 // Impostazioni del MastroRemote: i tre file JSON della sua microSD (remote_control_esp32).
 // Stessi nomi e stessi limiti di RemoteSettingsStore.cpp.
@@ -7,6 +8,8 @@ export interface RemoteMainSettings {
   mode: string
   deviceName: string
   devicePassword: string
+  // #RRGGBB; assente nei firmware più vecchi
+  deviceColor?: string
   communicationMode: string
   debug: boolean
   ssidAP: string
@@ -58,7 +61,7 @@ export interface RemoteField {
   section: RemoteSection
   key: string
   label: string
-  type: 'text' | 'password' | 'checkbox' | 'number' | 'select'
+  type: 'text' | 'password' | 'checkbox' | 'number' | 'select' | 'color'
   min?: number
   max?: number
   maxLength?: number
@@ -91,6 +94,7 @@ export const REMOTE_CARDS: RemoteCard[] = [
         fields: [
           main('deviceName', 'Nome Dispositivo', 'text', { maxLength: 32 }),
           main('devicePassword', 'Password Dispositivo', 'password', { maxLength: 64 }),
+          main('deviceColor', 'Colore Dispositivo', 'color'),
           main('mode', 'Funzione', 'select', { options: [{ value: 'remote_control', label: 'Telecomando' }] }),
           main('communicationMode', 'Tipologia di comunicazione', 'select', {
             options: [
@@ -204,6 +208,11 @@ export const validateRemoteSettings = (s: RemoteSettingModel): string | null => 
   for (const { section, key, label, type, min = 0, max = 0, maxLength = 0 } of REMOTE_CARDS.flatMap((c) => c.groups.flatMap((g) => g.fields))) {
     if (s.main_settings.wifiNetworks && (key === 'ssidWIFI' || key === 'passwordWIFI')) continue
     const value = (s[section] as unknown as Record<string, unknown>)[key]
+    if (type === 'color') {
+      // assente nei firmware più vecchi: il campo non si mostra
+      if (value !== undefined && !isDeviceColor(value)) return `${label}: non valido (#RRGGBB)`
+      continue
+    }
     if (type === 'number' && !(Number.isInteger(value) && (value as number) >= min && (value as number) <= max)) {
       return `${label}: inserire un numero intero tra ${min} e ${max}`
     }

@@ -99,6 +99,7 @@ PAIR_RESULT wirelessPair(const EspDevice &device, uint32_t connectTimeoutMs, uin
   }
   session.deviceName = device.deviceName;
   session.channel = res["channel"] | 0;
+  session.deviceColor = res["deviceColor"] | "";
   session.pairedMs = millis();
   return PAIR_RESULT::PAIRED;
 }

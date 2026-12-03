@@ -79,6 +79,15 @@ static void probeDevice(Worker &w, const EspDevice &device)
   bool ok = espDevicesHttpGet(device.ip, PROBE_PATH, PROBE_TIMEOUT_MS, statusCode, body, error);
   espDevicesReleaseArp(device.ip, device.macAdress);
   recordResult(w, device, ok, "", ok ? "getInfoHello HTTP " + String(statusCode) : "getInfoHello: " + error, error);
+  // colore del dispositivo (in API-CALL non c'e' accoppiamento): solo se risponde proprio lui
+  JsonDocument hello;
+  if (ok && statusCode == 200 && !deserializeJson(hello, body) &&
+      String(hello["macAdress"] | "").equalsIgnoreCase(device.macAdress))
+  {
+    takeExclusiveExecution();
+    espDevicesUpdateColor(device.macAdress, hello["deviceColor"] | "");
+    freeExclusiveExecution();
+  }
   logInfo("[ApiCall] " + device.deviceName + (ok ? " raggiungibile" : " non raggiungibile: " + error));
 }
 

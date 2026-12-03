@@ -160,6 +160,7 @@ static void handleInfoHello()
   res["ip"] = (wifiStatus.activeMode == COMMUNICATION_MODE::WIFI_MODE ? WiFi.localIP() : WiFi.softAPIP()).toString();
   res["macAdress"] = WiFi.macAddress();
   res["role"] = ROLE_MASTRO_REMOTE;
+  res["deviceColor"] = deviceColorNormalize(settings.deviceColor);
   String body;
   serializeJson(res, body);
   server.send(200, "application/json", body);

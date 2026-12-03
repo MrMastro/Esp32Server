@@ -58,15 +58,6 @@ static bool isHex(const String &text, const char *pattern) // 'x' = cifra esadec
   return true;
 }
 
-// Anche "RRGGBB" senza # (accettato dal telecomando); se non valido bianco, come a schermo
-static String normalizeColor(String color)
-{
-  color.trim();
-  if (!color.startsWith("#"))
-    color = "#" + color;
-  return isHex(color, "#xxxxxx") ? color : String("#FFFFFF");
-}
-
 static String normalizeMac(String mac)
 {
   mac.trim();
@@ -135,7 +126,7 @@ bool remoteSettingsRead(const SettingsModel &current, JsonDocument &out, String 
       device["deviceName"] = item["deviceName"] | "";
       device["ip"] = item["ip"] | "";
       device["macAdress"] = normalizeMac(item["macAdress"] | "");
-      device["color"] = normalizeColor(item["color"] | "");
+      device["deviceColor"] = espDevicesColorOf(item);
       device["devicePassword"] = item["devicePassword"] | "";
       device["enable"] = item["enable"] | true;
     }
@@ -248,7 +239,8 @@ static String validateDevices(JsonArrayConst list)
   std::vector<String> macs;
   for (JsonVariantConst item : list)
   {
-    for (const char *key : {"deviceName", "ip", "macAdress", "color", "devicePassword"})
+    // deviceColor non serve: non si sceglie qui (lo manda il dispositivo, vedi mergeDevices)
+    for (const char *key : {"deviceName", "ip", "macAdress", "devicePassword"})
     {
       if (!item[key].is<const char *>())
         return String("espDevices: ") + key + " mancante o non valido";
@@ -261,8 +253,6 @@ static String validateDevices(JsonArrayConst list)
       return "espDevices: ip non valido per " + name;
     if (!isHex(mac, "xx:xx:xx:xx:xx:xx"))
       return "espDevices: macAdress non valido per " + name;
-    if (!isHex(item["color"].as<String>(), "#xxxxxx"))
-      return "espDevices: color non valido per " + name + " (#RRGGBB)";
     if (item["devicePassword"].as<String>().length() > 64)
       return "espDevices: devicePassword troppo lunga per " + name;
     if (!item["enable"].is<bool>())
@@ -308,24 +298,30 @@ static bool writeVerified(const String &path, JsonDocument &doc)
   return ok;
 }
 
-// La lista richiesta sostituisce quella del file; per i dispositivi gia' presenti (stesso MAC) restano i campi extra
+// La lista richiesta sostituisce quella del file; per i dispositivi gia' presenti (stesso MAC) restano i campi extra.
+// deviceColor non e' modificabile: resta quello del file (lo aggiorna il dispositivo a ogni accoppiamento); per un
+// dispositivo nuovo si prende quello della richiesta (l'app lo conosce da getInfoHello), se manca bianco.
 static void mergeDevices(JsonArrayConst file, JsonArrayConst requested, JsonArray merged)
 {
   for (JsonObjectConst item : requested)
   {
     JsonObject device = merged.add<JsonObject>();
     String mac = normalizeMac(item["macAdress"].as<String>());
+    String color = espDevicesColorOf(item);
     for (JsonObjectConst old : file)
     {
       if (normalizeMac(old["macAdress"] | "") == mac)
       {
         device.set(old);
+        color = espDevicesColorOf(old);
         break;
       }
     }
-    for (const char *key : {"deviceName", "ip", "color", "devicePassword", "enable"})
+    for (const char *key : {"deviceName", "ip", "devicePassword", "enable"})
       device[key] = item[key];
     device["macAdress"] = mac;
+    device.remove("color"); // nome dei file precedenti
+    device["deviceColor"] = color;
   }
 }
 
