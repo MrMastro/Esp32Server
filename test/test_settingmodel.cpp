@@ -11,6 +11,7 @@ void test_settings_model_creation_from_default(void) {
     // Verifica dei valori di default
     TEST_ASSERT_EQUAL_STRING("ESP32_Device", settings.deviceName.c_str());
     TEST_ASSERT_EQUAL_STRING("esp32password", settings.devicePassword.c_str());
+    TEST_ASSERT_EQUAL_STRING("#FFFFFF", settings.deviceColor.c_str());
     TEST_ASSERT_EQUAL_STRING("AP_MODE", settings.communicationMode.c_str());
     TEST_ASSERT_EQUAL(false, settings.debug);
     TEST_ASSERT_EQUAL_STRING("NO_EFFECT", settings.initialEffect.c_str());
@@ -62,6 +63,37 @@ void test_settings_model_creation_from_json(void) {
     TEST_ASSERT_TRUE(result);
 }
 
+void test_settings_model_device_color(void) {
+    SettingsModel settings = SettingsModel::getDefault();
+    settings.deviceColor = "#52A3BA";
+
+    // toJson / fromJson conservano il colore
+    SettingsModel copy;
+    copy.fromJson(settings.toJson());
+    TEST_ASSERT_EQUAL_STRING("#52A3BA", copy.deviceColor.c_str());
+
+    // deviceColor assente (file dei firmware precedenti): bianco
+    JsonDocument old;
+    deserializeJson(old, settings.toJson());
+    old.remove("deviceColor");
+    String oldJson;
+    serializeJson(old, oldJson);
+    SettingsModel fromOld;
+    TEST_ASSERT_TRUE(fromOld.fromJson(oldJson));
+    TEST_ASSERT_EQUAL_STRING("#FFFFFF", fromOld.deviceColor.c_str());
+
+    // validazione: solo #RRGGBB
+    TEST_ASSERT_TRUE(deviceColorIsValid("#52a3ba"));
+    TEST_ASSERT_FALSE(deviceColorIsValid("52A3BA"));
+    TEST_ASSERT_FALSE(deviceColorIsValid("#52A3B"));
+    TEST_ASSERT_FALSE(deviceColorIsValid("#52A3BG"));
+
+    // normalizzazione (getInfoHello, accoppiamento): maiuscolo, '#' aggiunto, non valido -> bianco
+    TEST_ASSERT_EQUAL_STRING("#52A3BA", deviceColorNormalize("52a3ba").c_str());
+    TEST_ASSERT_EQUAL_STRING("#FFFFFF", deviceColorNormalize("").c_str());
+    TEST_ASSERT_EQUAL_STRING("#FFFFFF", deviceColorNormalize("rosso").c_str());
+}
+
 void setup() {
     delay(1000);
     // Avvia l'unit test framework
@@ -69,6 +101,7 @@ void setup() {
 
     // Esegui il test
     RUN_TEST(test_settings_model_creation_from_default);
+    RUN_TEST(test_settings_model_device_color);
 
     // Fine dei test
     UNITY_END();

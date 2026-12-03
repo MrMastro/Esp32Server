@@ -8,6 +8,7 @@
 #include <models/LedEffectRequest/LedColorRequest.h>
 #include <models/JoystickSettingsModel/JoystickSettingsModel.h>
 #include "WifiNetworks.h"
+#include "DeviceColor.h"
 
 class SettingsModel
 {
@@ -16,6 +17,7 @@ public:
     {
         this->deviceName = other.deviceName;
         this->devicePassword = other.devicePassword;
+        this->deviceColor = other.deviceColor;
         this->communicationMode = other.communicationMode;
         this->debug = other.debug;
         this->initialEffect = other.initialEffect;
@@ -32,6 +34,8 @@ public:
 
     String deviceName;
     String devicePassword;
+    // colore del dispositivo, "#RRGGBB" (vedi DeviceColor.h): restituito da getInfoHello e dall'accoppiamento
+    String deviceColor = DEVICE_COLOR_DEFAULT;
     String communicationMode;
     boolean debug;
     String initialEffect;
@@ -53,6 +57,7 @@ public:
 
         doc["deviceName"] = deviceName;
         doc["devicePassword"] = devicePassword;
+        doc["deviceColor"] = deviceColor;
         doc["communicationMode"] = communicationMode;
         doc["debug"] = debug;
         doc["initialEffect"] = initialEffect;
@@ -98,6 +103,8 @@ public:
 
         deviceName = doc["deviceName"].as<String>();
         devicePassword = doc["devicePassword"].as<String>();
+        // assente nei vecchi file -> bianco; un valore non valido resta com'e' e lo rifiuta validateSettings
+        deviceColor = doc["deviceColor"] | DEVICE_COLOR_DEFAULT;
         communicationMode = doc["communicationMode"].as<String>();
         debug = doc["debug"];
         initialEffect = doc["initialEffect"].as<String>();
@@ -147,6 +154,7 @@ public:
         SettingsModel defaultSettings;
         defaultSettings.deviceName = "ESP32_Device";
         defaultSettings.devicePassword = "esp32password";
+        defaultSettings.deviceColor = DEVICE_COLOR_DEFAULT;
         defaultSettings.communicationMode = "AP_MODE";
         defaultSettings.debug = false;
         defaultSettings.initialEffect = "NO_EFFECT";

@@ -54,6 +54,12 @@ String validateSettings(const SettingsModel &s)
     return "Error: Device password cannot be empty.";
   }
 
+  // Colore del dispositivo: "#RRGGBB"
+  if (!deviceColorIsValid(s.deviceColor))
+  {
+    return "Error: deviceColor must be #RRGGBB.";
+  }
+
   // Verifica che il modo di comunicazione sia valido
   COMMUNICATION_MODE cm = communicationModeStringToEnum(s.communicationMode);
 

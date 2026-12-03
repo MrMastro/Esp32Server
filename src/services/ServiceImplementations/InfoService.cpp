@@ -97,5 +97,6 @@ InfoEsp32Model InfoService::getHelloInfo()
     info.deviceName = getServerByCollector()->getName();
     info.ip = getIp();
     info.macAdress = getMacAdress();
+    info.deviceColor = deviceColorNormalize(settingService->getSettings().deviceColor);
     return info;
 }

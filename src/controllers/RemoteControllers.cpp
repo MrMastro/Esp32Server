@@ -19,7 +19,7 @@ static void sendPairResponse(AsyncWebServerRequest *request, int code, const Str
 
 // POST /api/v1/remote/pair (fase 1 del joystick wireless)
 // Richiesta: { "deviceName", "devicePassword", "remoteMac", "remoteNonce" (32 hex), "protocolVersion" }
-// Risposta 200: { "deviceNonce" (32 hex), "channel", "macAdress", "protocolVersion" }
+// Risposta 200: { "deviceNonce" (32 hex), "channel", "macAdress", "protocolVersion", "deviceColor" (#RRGGBB) }
 // Errori: 400 richiesta non valida, 401 credenziali errate, 403 enableJoystick o remoteControlWireless disattivato,
 //         409 versione di protocollo non supportata
 void remotePair(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total)
@@ -109,6 +109,7 @@ void remotePair(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_
     res["channel"] = channel;
     res["macAdress"] = wirelessMacToString(deviceMac);
     res["protocolVersion"] = WIRELESS_PROTOCOL_VERSION;
+    res["deviceColor"] = deviceColorNormalize(settings.deviceColor); // il telecomando lo usa per il pallino
     String body;
     serializeJson(res, body);
     request->send(200, "application/json", body);

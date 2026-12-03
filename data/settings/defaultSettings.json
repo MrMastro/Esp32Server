@@ -1,6 +1,7 @@
 {
   "deviceName": "ESP32_Device",
   "devicePassword": "esp32password",
+  "deviceColor": "#FFFFFF",
   "communicationMode": "AP_MODE",
   "debug": true,
   "initialEffect": "NO_EFFECT",
