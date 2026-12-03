@@ -40,7 +40,8 @@ export const validateEspDevices = (devices: EspDevice[]): string | null => {
 export interface KnownDevice {
   known: Esp32Model
   index: number // posizione nella lista del telecomando, -1 se manca
-  changes: string[] // cosa cambierebbe aggiornandolo
+  changes: string[] // cosa cambierebbe aggiornandolo (solo la password)
+  stale: string[] // nome e IP diversi da quelli noti all'app: li aggiorna la ricerca del telecomando, non l'app
 }
 
 // Confronta un dispositivo noto all'app con la lista del telecomando: il MAC lo identifica.
@@ -49,21 +50,22 @@ export const compareKnown = (known: Esp32Model, devices: EspDevice[], password: 
   const index = devices.findIndex((d) => normalizeMac(d.macAdress) === normalizeMac(info.macAdress))
   const device = devices[index]
   const changes: string[] = []
+  const stale: string[] = []
   if (device) {
-    if (device.deviceName !== info.deviceName) changes.push(`nome: ${device.deviceName || '-'} → ${info.deviceName}`)
-    if (device.ip !== info.ip) changes.push(`IP: ${device.ip || '-'} → ${info.ip}`)
+    if (device.deviceName !== info.deviceName) stale.push(`nome: ${device.deviceName || '-'} → ${info.deviceName}`)
+    if (device.ip !== info.ip) stale.push(`IP: ${device.ip || '-'} → ${info.ip}`)
     if (password && device.devicePassword !== password) changes.push('password')
   }
-  return { known, index, changes }
+  return { known, index, changes, stale }
 }
 
-// Aggiunge o aggiorna: di un dispositivo già presente non si toccano colore e abilitazione,
-// e la password solo se l'app la conosce.
+// Aggiunge (con il colore noto all'app) o aggiorna: di un dispositivo già presente cambia solo la password,
+// se l'app la conosce. Nome, IP, MAC e colore non si modificano dall'app.
 export const applyKnown = ({ known, index }: KnownDevice, devices: EspDevice[], password: string) => {
   const { deviceName, ip, macAdress, deviceColor } = known.infoConnection!
   if (index < 0) {
     devices.push({ deviceName, ip, macAdress: normalizeMac(macAdress), deviceColor: normalizeDeviceColor(deviceColor), devicePassword: password, enable: true })
-  } else {
-    Object.assign(devices[index], { deviceName, ip }, password && { devicePassword: password })
+  } else if (password) {
+    devices[index].devicePassword = password
   }
 }

@@ -65,6 +65,11 @@ void remoteMenuOpen();
 // Chiude il menu da qualsiasi schermata (il chiamante deve far ridisegnare la schermata normale)
 void remoteMenuClose();
 
+// Ricerca avviata dall'app (POST /api/v1/searchDevices): apre il menu direttamente sulla schermata della ricerca
+// (accende lo schermo). Finita senza modifiche, l'esito resta qualche secondo e poi il menu si chiude da solo
+// (SW lo chiude subito); con il file cambiato resta "Salvato: riavvio..." fino al riavvio.
+void remoteMenuShowSearch();
+
 // Un giro del menu: direction = joystick.read() (letta con il toggle BUTTON disattivato),
 // confirmPressed = pressione di SW senza BOOT. Ridisegna solo se serve. Puo' chiudere il menu da solo
 // (voce ESCI): controllare remoteMenuActive() dopo la chiamata.

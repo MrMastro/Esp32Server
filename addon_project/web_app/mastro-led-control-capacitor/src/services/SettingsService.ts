@@ -36,6 +36,33 @@ const SettingsService = {
   // Il MastroRemote invece accetta solo le parti da cambiare.
   saveSettings: (host: string, settings: object, credentials: Credentials) =>
     HttpUtils.postAuthorized(host, ConstantApiList.saveSettigsApi, settings, credentials),
+
+  // MastroRemote: avvia la ricerca dei MastroDevices (come RICERCA ESP32 del suo menu)
+  startDeviceSearch: (host: string, credentials: Credentials) =>
+    HttpUtils.postAuthorized(host, ConstantApiList.searchDevicesApi, {}, credentials),
+
+  async getDeviceSearch(host: string, credentials: Credentials): Promise<DeviceSearchStatus> {
+    const { data } = await HttpUtils.getAuthorized(host, ConstantApiList.searchDevicesApi, credentials)
+    const status = (typeof data === 'string' ? JSON.parse(data) : data)?.data
+    if (!status?.phase) throw new GenericErrorException('Risposta non valida dal telecomando')
+    return status
+  },
 }
+
+// Stato di GET /api/v1/searchDevices del MastroRemote
+export interface DeviceSearchStatus {
+  phase: 'IDLE' | 'WAITING' | 'SCANNING' | 'CHECKING' | 'DONE' | 'FAILED' | 'CANCELLED'
+  progress: number
+  total: number
+  found: number
+  updated: number
+  added: number
+  discarded: number
+  missing: number
+  saved: boolean // espDevices.json cambiato: il telecomando si riavvia
+  error: string
+}
+
+export const isSearchFinished = (s: DeviceSearchStatus) => s.phase === 'DONE' || s.phase === 'FAILED' || s.phase === 'CANCELLED'
 
 export default SettingsService

@@ -66,6 +66,8 @@ Stessi percorsi, autenticazione e formato delle risposte del MastroDevice:
 | `POST /api/v1/login` | `{ "deviceName", "devicePassword" }` | `{ code, message, description }`: 200 o 401 |
 | `GET /api/v1/getSettings` | header `Authorization: Basic base64(deviceName:devicePassword)` | `{ status, data }` |
 | `POST /api/v1/saveSettings` | stesso header, corpo uguale a `data` | `{ status }`, poi riavvio dopo 3 s |
+| `POST /api/v1/searchDevices` | stesso header | `{ status }`: 202 ricerca avviata (come **RICERCA ESP32** del menu), 409 già in corso |
+| `GET /api/v1/searchDevices` | stesso header | `{ status, data: { phase, progress, total, found, updated, added, discarded, missing, saved, error } }` |
 
 `data` contiene i file di configurazione: `{ "main_settings": {...}, "joystick": {...}, "wireless": {...}, "espDevices": [...] }`.
 Nel salvataggio i campi (o i file) assenti restano invariati, una chiave sconosciuta viene rifiutata, e nulla viene scritto
@@ -73,6 +75,14 @@ se anche un solo valore non è valido. Si scrivono solo i file cambiati; la vers
 Cambiare `deviceName` o `devicePassword` cambia anche le credenziali dell'OTA.
 `espDevices`, se presente, sostituisce l'intera lista (per i dispositivi con lo stesso MAC restano gli eventuali campi extra);
 in lettura manca se il file è illeggibile.
+
+La ricerca dall'app (pulsante **Aggiorna i dispositivi** nella lista dei MastroDevices) aggiorna `espDevices.json`
+come quella del menu: nome, IP e `deviceColor` dei dispositivi già presenti, i nuovi aggiunti senza password.
+`phase` è `WAITING`, `SCANNING`, `CHECKING` e alla fine `DONE`, `FAILED` (motivo in `error`) o `CANCELLED`; se il file
+è cambiato (`saved`) il telecomando si riavvia 8 s dopo la fine. Durante la ricerca dall'app il telecomando mostra
+la schermata **RICERCA ESP32** del menu (avanzamento ed esito; i dispositivi ricevono il centro); senza modifiche
+torna da solo alla schermata normale dopo 5 s (SW subito, durante la ricerca SW la annulla). Nell'app nome, IP e MAC dei dispositivi già presenti
+non si modificano: si aggiornano solo così.
 
 Codici: `400` valore non valido · `401` credenziali errate · `409` riavvio già in corso · `500` errore microSD ·
 `503` microSD assente.

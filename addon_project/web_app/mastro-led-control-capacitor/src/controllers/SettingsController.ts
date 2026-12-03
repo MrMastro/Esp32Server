@@ -6,7 +6,8 @@ import type { EffectConfig, EffectInfo, EffectsSave, PresetData, Strips } from '
 import type SettingsModel from '../models/SettingModel'
 import LedService from '../services/LedService'
 import PresetService from '../services/PresetService'
-import SettingsService, { devicePasswordOf, isRemoteSettings, rebootTimeoutMs, type DeviceSettings } from '../services/SettingsService'
+import SettingsService, { devicePasswordOf, isRemoteSettings, isSearchFinished, rebootTimeoutMs, type DeviceSearchStatus, type DeviceSettings } from '../services/SettingsService'
+import TimeUtils from '../utils/TimeUtils'
 import type { EspDevice } from '../models/EspDeviceModel'
 import type { WifiNetwork } from '../models/WifiNetworkModel'
 import type { Credentials } from '../utils/HttpUtils'
@@ -25,7 +26,8 @@ interface SettingsUi {
   forgetPassword(macAdress: string): void
   showSettings(device: Esp32Model, settings: DeviceSettings, error?: string): void
   hideSettings(device: Esp32Model): Promise<void>
-  showDevices(device: Esp32Model, devices: EspDevice[], error?: string): void
+  // notice: esito da mostrare nella finestra (es. della ricerca)
+  showDevices(device: Esp32Model, devices: EspDevice[], error?: string, notice?: string): void
   hideDevices(): Promise<void>
   showWifi(device: Esp32Model, networks: WifiNetwork[], error: string): void
   hideWifi(): Promise<void>
@@ -33,6 +35,13 @@ interface SettingsUi {
   showEffects(device: Esp32Model, data: EffectsData | null, error?: string): void
   hideEffects(): Promise<void>
 }
+
+// Ricerca dei MastroDevices dal telecomando: ogni quanto chiederne lo stato e attesa massima (prova fino a 254
+// indirizzi, due giri di ARP e poi getInfoHello a ciascuno: di solito meno di un minuto).
+const SEARCH_POLL_MS = 1500
+const SEARCH_MAX_MS = 240000
+// Il telecomando si riavvia 8 s dopo la fine della ricerca (SEARCH_REBOOT_MS nel suo main.cpp).
+const SEARCH_REBOOT_WAIT_MS = 9000
 
 const describeError = (error: unknown) => {
   const message = (error instanceof Error && error.message) || FrontEndMessage.genericError
@@ -156,6 +165,61 @@ export const useDeviceSettings = ({ run, notify, setOnline, waitReboot }: Connec
     await submit(device, () => ({ espDevices }), (error) => ui.showDevices(device, espDevices, error))
   }
 
+  // Il telecomando cerca i MastroDevices sulla rete e aggiorna da sé espDevices.json (nome, IP, colore; i nuovi senza
+  // password); se il file cambia si riavvia. Finita, si riapre la lista riletta, con l'esito.
+  const searchDevices = async (device: Esp32Model) => {
+    const { ip, macAdress } = device.infoConnection!
+    const credentials = credentialsByMac.get(macAdress)
+    if (!credentials) return ui.showLogin(device, FrontEndMessage.unauthorizedRelogin)
+    await ui.hideDevices()
+    await run(async () => {
+      const reopen = async (notice: string) => {
+        const settings = await SettingsService.getSettings(ip, credentials, true)
+        settingsByMac.set(macAdress, settings)
+        const devices = isRemoteSettings(settings) ? settings.espDevices ?? [] : []
+        return () => ui.showDevices(device, devices, '', notice)
+      }
+      try {
+        try {
+          await SettingsService.startDeviceSearch(ip, credentials)
+        } catch (error) {
+          // firmware senza l'API: risponde "endpoint non trovato"
+          if (error instanceof Error && /non trovato|HTTP 404/.test(error.message)) return alertDevice(device, false, FrontEndMessage.searchNotAvailable)
+          throw error
+        }
+        // durante la scansione ARP il telecomando può non rispondere per un po' (tabella ARP piena): si riprova
+        let status: DeviceSearchStatus | null = null
+        const start = Date.now()
+        do {
+          await TimeUtils.wait(SEARCH_POLL_MS)
+          try {
+            status = await SettingsService.getDeviceSearch(ip, credentials)
+          } catch (error) {
+            if (!(error instanceof NoConnectException)) throw error
+          }
+        } while (!(status && isSearchFinished(status)) && Date.now() - start < SEARCH_MAX_MS)
+        if (!status || !isSearchFinished(status)) return alertDevice(device, false, FrontEndMessage.searchTimeout)
+        if (status.phase !== 'DONE') return await reopen(`Ricerca non riuscita: ${status.error || 'annullata'}`)
+        const summary = `Trovati ${status.found}, aggiornati ${status.updated}, nuovi ${status.added}, non trovati ${status.missing}` +
+          (status.discarded ? `, scartati (lista piena) ${status.discarded}` : '')
+        if (!status.saved) return await reopen(`${FrontEndMessage.searchUnchanged}. ${summary}`)
+        // il telecomando si riavvia qualche secondo dopo la fine: prima di allora risponderebbe ancora quello vecchio
+        await TimeUtils.wait(SEARCH_REBOOT_WAIT_MS)
+        if (!(await waitReboot(device, rebootTimeoutMs(settingsByMac.get(macAdress))))) {
+          return alertDevice(device, false, `${FrontEndMessage.searchSavedOffline}. ${summary}`)
+        }
+        return await reopen(`${FrontEndMessage.searchSavedOnline}. ${summary}`)
+      } catch (error) {
+        if (error instanceof UnauthorizedErrorException) return () => ui.showLogin(device, FrontEndMessage.unauthorizedRelogin)
+        if (error instanceof NoConnectException) {
+          setOnline(device, false)
+          return alertDevice(device, false, FrontEndMessage.noConnect)
+        }
+        alertDevice(device, false, describeError(error))
+      }
+    })
+  }
+
   // Preset ed effetto iniziale di un MastroDevice.
   const saveEffects = async (device: Esp32Model, data: EffectsSave) => {
     await ui.hideEffects()
@@ -176,5 +240,5 @@ export const useDeviceSettings = ({ run, notify, setOnline, waitReboot }: Connec
   // password già usata con successo da quando l'app è aperta
   const passwordOf = (macAdress: string) => credentialsByMac.get(macAdress)?.devicePassword ?? ''
 
-  return { login, save, saveWifi, saveDevices, saveEffects, preview, passwordOf }
+  return { login, save, saveWifi, saveDevices, searchDevices, saveEffects, preview, passwordOf }
 }

@@ -55,6 +55,7 @@ static const uint32_t HOLD_SHOW_MS = 300;
 static const uint32_t HOLD_MS = 1200;
 static const uint32_t HOLD_REFRESH_MS = 50;
 static const uint32_t RELEASE_MIN_MS = 200; // prima di questo tempo un rilascio puo' essere un rimbalzo
+static const uint32_t APP_SEARCH_RESULT_MS = 5000; // ricerca dall'app finita senza modifiche: esito a schermo
 
 static RemoteMenuCallbacks callbacks;
 static bool active = false;
@@ -75,6 +76,8 @@ static uint32_t swArmedMs = 0;
 static uint32_t heldNowMs = 0;
 static String toggleName = "", toggleAction = "";
 static int lastHorizontal = 0;     // -1 sinistra, +1 destra, 0 nessuna: si scorre solo sul fronte
+static bool searchFromApp = false; // schermata della ricerca aperta dall'app (remoteMenuShowSearch)
+static uint32_t searchEndedMs = 0; // quando la ricerca dall'app e' finita (0 = non ancora)
 
 void remoteMenuBegin(const RemoteMenuCallbacks &cb)
 {
@@ -99,9 +102,23 @@ void remoteMenuOpen()
   infoPage = 0;
   lastHorizontal = 0;
   swArmed = false;
+  searchFromApp = false;
   showScreen(MENU_SCREEN::LIST);
   displaySetOn(true); // il menu si vede anche se lo schermo era spento
   logInfo("[Menu] aperto");
+}
+
+void remoteMenuShowSearch()
+{
+  if (!active)
+    remoteMenuOpen();
+  searchFromApp = true;
+  searchEndedMs = 0;
+  swArmed = false;
+  shownPhase = SEARCH_PHASE::IDLE;
+  showScreen(MENU_SCREEN::SEARCH);
+  displaySetOn(true);
+  logInfo("[Menu] ricerca avviata dall'app");
 }
 
 void remoteMenuClose()
@@ -578,6 +595,7 @@ void remoteMenuUpdate(J_DIRECTION direction, bool confirmPressed, uint32_t heldM
   case MENU_SCREEN::SEARCH:
   {
     const DeviceSearchStatus &st = deviceSearchStatus();
+    bool ended = st.phase == SEARCH_PHASE::DONE || st.phase == SEARCH_PHASE::FAILED || st.phase == SEARCH_PHASE::CANCELLED;
     if (confirmPressed)
     {
       if (st.phase == SEARCH_PHASE::DONE && st.saved)
@@ -588,9 +606,23 @@ void remoteMenuUpdate(J_DIRECTION direction, bool confirmPressed, uint32_t heldM
       else
       {
         deviceSearchCancel(); // senza effetto se e' gia' finita
-        showScreen(MENU_SCREEN::LIST);
+        if (searchFromApp)
+          remoteMenuClose(); // aperta dall'app: si torna alla schermata normale
+        else
+          showScreen(MENU_SCREEN::LIST);
       }
       break;
+    }
+    // aperta dall'app e finita senza modifiche: dopo qualche secondo si torna alla schermata normale
+    if (searchFromApp && ended && !st.saved)
+    {
+      if (searchEndedMs == 0)
+        searchEndedMs = now;
+      else if (now - searchEndedMs >= APP_SEARCH_RESULT_MS)
+      {
+        remoteMenuClose();
+        break;
+      }
     }
     if (st.phase != shownPhase || now - lastDrawMs >= SEARCH_REFRESH_MS)
       dirty = true;

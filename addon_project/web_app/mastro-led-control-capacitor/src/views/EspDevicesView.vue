@@ -19,7 +19,7 @@
         </div>
         <button v-if="item.index < 0" class="btn btn-sm btn-primary" type="button" :disabled="full" @click="apply(item)">Aggiungi</button>
         <button v-else-if="item.changes.length" class="btn btn-sm btn-warning" type="button" @click="apply(item)">Aggiorna</button>
-        <span v-else class="ok" aria-label="Già aggiornato">✓</span>
+        <span v-else-if="!item.stale.length" class="ok" aria-label="Già aggiornato">✓</span>
       </div>
       <button v-if="pending.length" class="btn btn-outline-light applyAll" type="button" @click="applyAll">
         Aggiungi e aggiorna quelli online ({{ pending.length }})
@@ -38,17 +38,21 @@
           <svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" /></svg>
         </button>
       </div>
+      <!-- Nome, IP e MAC di un dispositivo già sul telecomando non si modificano: li aggiorna "Aggiorna i dispositivi" -->
       <label class="field">
         <span>Nome</span>
-        <input v-model.trim="device.deviceName" type="text" maxlength="32" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" />
+        <span v-if="isSaved(device)" class="value">{{ device.deviceName }}</span>
+        <input v-else v-model.trim="device.deviceName" type="text" maxlength="32" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" />
       </label>
       <label class="field">
         <span>Indirizzo IP</span>
-        <input v-model.trim="device.ip" type="text" inputmode="decimal" maxlength="15" placeholder="192.168.1.50" autocomplete="off" />
+        <span v-if="isSaved(device)" class="value">{{ device.ip }}</span>
+        <input v-else v-model.trim="device.ip" type="text" inputmode="decimal" maxlength="15" placeholder="192.168.1.50" autocomplete="off" />
       </label>
       <label class="field">
         <span>MAC</span>
-        <input v-model.trim="device.macAdress" type="text" maxlength="17" placeholder="AA:BB:CC:DD:EE:FF" autocomplete="off"
+        <span v-if="isSaved(device)" class="value">{{ device.macAdress }}</span>
+        <input v-else v-model.trim="device.macAdress" type="text" maxlength="17" placeholder="AA:BB:CC:DD:EE:FF" autocomplete="off"
           autocapitalize="characters" autocorrect="off" spellcheck="false" @change="device.macAdress = normalizeMac(device.macAdress)" />
       </label>
       <div class="field">
@@ -65,8 +69,16 @@
     <button class="btn btn-outline-light add" type="button" :disabled="full" @click="add">
       {{ full ? `Massimo ${ESP_DEVICES_MAX} MastroDevices` : '+ Aggiungi a mano' }}
     </button>
+    <button class="btn btn-outline-info search" type="button" :disabled="changed" @click="emit('search-devices', esp32Selected)">
+      Aggiorna i dispositivi
+    </button>
+    <small class="note searchNote">
+      {{ changed ? 'Salva o annulla le modifiche per aggiornare i dispositivi'
+        : 'Il telecomando cerca i MastroDevices sulla rete e aggiorna nome, IP e colore; se cambia qualcosa si riavvia' }}
+    </small>
   </div>
 
+  <div v-if="noticeMessage" class="alert alert-info mx-3 mb-2 py-2" role="status">{{ noticeMessage }}</div>
   <div v-if="errorMessage" class="alert alert-danger mx-3 mb-2 py-2" role="alert">{{ errorMessage }}</div>
   <div class="modal-footer">
     <small class="hint">Salvando, il dispositivo si riavvia</small>
@@ -91,13 +103,18 @@ const { knownDevices, passwordOf } = defineProps({
   knownDevices: { type: Array, required: true },
   passwordOf: { type: Function, required: true },
 })
-const emit = defineEmits(['save', 'cancel'])
+const emit = defineEmits(['save', 'cancel', 'search-devices'])
 
 const devices = reactive([])
 
 const errorMessage = ref('')
-// l'errore vale finché non si modifica qualcosa
-watch(() => JSON.stringify(devices), () => { errorMessage.value = '' })
+const noticeMessage = ref('') // esito della ricerca
+// l'errore e l'esito valgono finché non si modifica qualcosa
+watch(() => JSON.stringify(devices), () => { errorMessage.value = ''; noticeMessage.value = '' })
+
+// MAC dei dispositivi letti dal telecomando: di questi nome, IP e MAC non si modificano
+const savedMacs = ref(new Set())
+const isSaved = (device) => savedMacs.value.has(normalizeMac(device.macAdress ?? ''))
 
 const full = computed(() => devices.length >= ESP_DEVICES_MAX)
 const opened = ref(0) // le password note non sono reattive: si rileggono a ogni apertura
@@ -110,7 +127,9 @@ const pending = computed(() =>
 
 const describe = (item) => {
   if (item.index < 0) return full.value ? 'Non presente, lista piena' : `Non presente (${item.known.infoConnection.ip})`
-  return item.changes.length ? item.changes.join(', ') : 'Già aggiornato'
+  const parts = [...item.changes]
+  if (item.stale.length) parts.push(`${item.stale.join(', ')} (usa "Aggiorna i dispositivi")`)
+  return parts.length ? parts.join(', ') : 'Già aggiornato'
 }
 
 const apply = (item) => applyKnown(item, devices, passwordFor(item.known))
@@ -171,15 +190,18 @@ function hide() {
 }
 
 // Dopo un rifiuto del firmware si riapre con le modifiche: l'originale resta quello letto.
-function show(esp32Model, list, error = '') {
+function show(esp32Model, list, error = '', notice = '') {
   hiding = false
   opened.value++
   esp32Selected = esp32Model
   deviceName.value = esp32Model.infoConnection.deviceName
   devices.splice(0, devices.length, ...JSON.parse(JSON.stringify(list)))
-  if (!error) original.value = JSON.stringify(devices)
+  if (!error) {
+    original.value = JSON.stringify(devices)
+    savedMacs.value = new Set(devices.map((d) => normalizeMac(d.macAdress)))
+  }
   modalInstance?.show()
-  nextTick(() => { errorMessage.value = error })
+  nextTick(() => { errorMessage.value = error; noticeMessage.value = notice })
 }
 
 defineExpose({ show, hide })
@@ -313,9 +335,21 @@ h2 {
   color: #ffc857;
   text-align: left;
 }
+.field > .value {
+  font-weight: normal;
+  overflow-wrap: anywhere;
+}
 .add,
+.search,
 .applyAll {
   width: 100%;
+}
+.search {
+  margin-top: 8px;
+}
+.searchNote {
+  display: block;
+  margin-top: 4px;
 }
 .applyAll {
   margin-top: 8px;

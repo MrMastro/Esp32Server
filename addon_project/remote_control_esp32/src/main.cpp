@@ -178,7 +178,12 @@ static const size_t APP_MAX_BODY = 10240;
 static void fillStatus(JsonObject status, int code, const String &description)
 {
   status["code"] = code;
-  status["message"] = code == 200 ? "OK" : code == 400 ? "Bad Request" : code == 401 ? "Unauthorized" : "Error";
+  status["message"] = code == 200   ? "OK"
+                      : code == 202 ? "Accepted"
+                      : code == 400 ? "Bad Request"
+                      : code == 401 ? "Unauthorized"
+                      : code == 409 ? "Conflict"
+                                    : "Error";
   status["description"] = description;
 }
 
@@ -277,6 +282,76 @@ static void handleSaveSettings()
   rebootShownSeconds = -1;
 }
 
+// ---------------------------------------------------------------------------
+// Ricerca dei MastroDevice dall'app (come RICERCA ESP32 del menu e il comando seriale "search"):
+//   POST /api/v1/searchDevices  Authorization: Basic -> 202 avviata | 409 gia' in corso
+//   GET  /api/v1/searchDevices  Authorization: Basic -> { status, data: { phase, progress, total, found, updated,
+//                                                         added, discarded, missing, saved, error } }
+// phase: IDLE, WAITING, SCANNING, CHECKING, DONE, FAILED, CANCELLED. Se espDevices.json e' cambiato (saved) il
+// telecomando si riavvia poco dopo la fine (handleSearchFinished), perche' la lista si carica all'avvio.
+// ---------------------------------------------------------------------------
+static const char *searchPhaseToString(SEARCH_PHASE phase)
+{
+  switch (phase)
+  {
+  case SEARCH_PHASE::WAITING:
+    return "WAITING";
+  case SEARCH_PHASE::SCANNING:
+    return "SCANNING";
+  case SEARCH_PHASE::CHECKING:
+    return "CHECKING";
+  case SEARCH_PHASE::DONE:
+    return "DONE";
+  case SEARCH_PHASE::FAILED:
+    return "FAILED";
+  case SEARCH_PHASE::CANCELLED:
+    return "CANCELLED";
+  default:
+    return "IDLE";
+  }
+}
+
+// La ricerca avviata dall'app si vede a schermo: la schermata la apre joystickTask (che gestisce schermo e menu)
+static bool showSearchScreen = false;
+
+static void handleSearchDevicesStart()
+{
+  if (!appRequestAllowed())
+    return;
+  String error;
+  if (!deviceSearchStart(false, sdAvailable, error))
+  {
+    sendAppStatus(409, error);
+    return;
+  }
+  showSearchScreen = true;
+  logInfo("[API] ricerca dei dispositivi avviata dall'app");
+  sendAppStatus(202, "Ricerca dei dispositivi avviata");
+}
+
+static void handleSearchDevicesStatus()
+{
+  if (!appRequestAllowed())
+    return;
+  const DeviceSearchStatus &st = deviceSearchStatus();
+  JsonDocument res;
+  fillStatus(res["status"].to<JsonObject>(), 200, "Stato della ricerca");
+  JsonObject data = res["data"].to<JsonObject>();
+  data["phase"] = searchPhaseToString(st.phase);
+  data["progress"] = st.progress;
+  data["total"] = st.total;
+  data["found"] = st.found;
+  data["updated"] = st.updated;
+  data["added"] = st.added;
+  data["discarded"] = st.discarded;
+  data["missing"] = st.missing;
+  data["saved"] = st.saved;
+  data["error"] = st.error;
+  String body;
+  serializeJson(res, body);
+  server.send(200, "application/json", body);
+}
+
 static void serverBegin()
 {
   const char *headers[] = {"Authorization"};
@@ -284,6 +359,8 @@ static void serverBegin()
   server.on("/api/v1/login", HTTP_POST, handleLogin);
   server.on("/api/v1/getSettings", HTTP_GET, handleGetSettings);
   server.on("/api/v1/saveSettings", HTTP_POST, handleSaveSettings);
+  server.on("/api/v1/searchDevices", HTTP_POST, handleSearchDevicesStart);
+  server.on("/api/v1/searchDevices", HTTP_GET, handleSearchDevicesStatus);
   server.on("/api/v1/getInfoHello", HTTP_GET, handleInfoHello);
   server.on("/api/settings", HTTP_POST, handleSettingsPost);
   server.onNotFound([]()
@@ -1483,6 +1560,20 @@ static void openMenu(J_DIRECTION &direction)
   remoteMenuUpdate(J_DIRECTION::NONE, false); // prima schermata del menu subito
 }
 
+// Ricerca avviata dall'app: come openMenu, ma direttamente sulla schermata della ricerca
+static void openSearchScreen(J_DIRECTION &direction)
+{
+  J_DIRECTION neutral = joystick.buttonMode() ? J_DIRECTION::CENTER_BUTTON : J_DIRECTION::CENTER;
+  if (!remoteMenuActive() && direction != neutral)
+  {
+    direction = neutral;
+    sendDirectionToDevices(direction);
+  }
+  remoteControlScreenSetHold(-1, nullptr);
+  remoteMenuShowSearch();
+  remoteMenuUpdate(J_DIRECTION::NONE, false);
+}
+
 // Lettura del joystick e schermo (modalità remote_control)
 static void joystickTask(void *pvParameters)
 {
@@ -1495,6 +1586,11 @@ static void joystickTask(void *pvParameters)
     static J_DIRECTION direction = J_DIRECTION::NONE;
     // all'uscita dal menu la direzione corrente va reinviata anche se per il joystick non e' "cambiata"
     static bool resendDirection = false;
+    if (showSearchScreen && !rebootPending)
+    {
+      showSearchScreen = false;
+      openSearchScreen(direction);
+    }
     // durante il conto alla rovescia del riavvio lo schermo è di commandDelayedTask
     if (!rebootPending && remoteMenuActive())
     {

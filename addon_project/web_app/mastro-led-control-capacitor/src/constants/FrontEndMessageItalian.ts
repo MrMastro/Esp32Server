@@ -24,6 +24,11 @@ const FrontEndMessage = (() => {
     const initialEffectRequired = "Il firmware non permette di salvare le impostazioni senza un effetto iniziale: impostane uno e riprova";
     const devicesNotAvailable = "Il telecomando non fornisce la lista dei MastroDevices: aggiorna il firmware o controlla espDevices.json sulla microSD";
     const presetsNotAvailable = "Questo dispositivo non permette ancora di gestire i preset: aggiorna il suo firmware";
+    const searchNotAvailable = "Il telecomando non permette ancora di cercare i dispositivi dall'app: aggiorna il suo firmware";
+    const searchTimeout = "La ricerca dei dispositivi non è finita in tempo: riapri la lista più tardi";
+    const searchUnchanged = "Ricerca finita, nessuna modifica: la lista era già aggiornata";
+    const searchSavedOnline = "Dispositivi aggiornati, il telecomando si è riavviato ed è di nuovo online";
+    const searchSavedOffline = "Dispositivi aggiornati, ma il telecomando non è ancora tornato online: attendi e riapri la lista";
     const genericError = "Errore Generico";
     
     return {
@@ -48,6 +53,11 @@ const FrontEndMessage = (() => {
         initialEffectRequired,
         devicesNotAvailable,
         presetsNotAvailable,
+        searchNotAvailable,
+        searchTimeout,
+        searchUnchanged,
+        searchSavedOnline,
+        searchSavedOffline,
         genericError
     };
 })();

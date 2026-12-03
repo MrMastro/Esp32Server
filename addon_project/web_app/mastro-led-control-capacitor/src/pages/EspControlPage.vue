@@ -51,7 +51,7 @@
       <SettingsView ref="settingsViewRef" @save="onSaveSettings" @manage-wifi="onManageWifi" />
       <RemoteSettingsView ref="remoteSettingsViewRef" @save="onSaveSettings" @manage-wifi="onManageWifi" />
       <WifiNetworksView ref="wifiViewRef" @save="saveWifi" @cancel="(device) => settingsViewOf(device).reopen()" />
-      <EspDevicesView ref="devicesViewRef" :known-devices="knownDevices" :password-of="passwordOf" @save="saveDevices" />
+      <EspDevicesView ref="devicesViewRef" :known-devices="knownDevices" :password-of="passwordOf" @save="saveDevices" @search-devices="searchDevices" />
       <EffectsView ref="effectsViewRef" :send-preview="preview" @save="saveEffects" />
       <LoginView ref="loginViewRef" @login="onLogin" />
       <GeneralMenuView ref="menuViewRef" :connections="connections" @add-device="onAddDevice" />
@@ -113,12 +113,12 @@ const esp32 = useEsp32Connections({
 const { connections, search, advancedSearch, updateStatus, updateStatusInBackground, toggle, findConfigured } = esp32;
 const { effects, updateEffects, startEffect, stopEffect, saveInitialEffect, clearInitialEffect } = useLedCommands(esp32);
 
-const { login, save, saveWifi, saveDevices, saveEffects, preview, passwordOf } = useDeviceSettings(esp32, {
+const { login, save, saveWifi, saveDevices, searchDevices, saveEffects, preview, passwordOf } = useDeviceSettings(esp32, {
   showLogin: (device, error) => loginViewRef.value?.show(device, error),
   hideLogin: async () => { await loginViewRef.value?.hide(); },
   forgetPassword: (macAdress) => loginViewRef.value?.forgetPassword(macAdress),
   showSettings: (device, settings, error) => settingsViewOf(device)?.show(device, settings, error),
-  showDevices: (device, devices, error) => devicesViewRef.value?.show(device, devices, error),
+  showDevices: (device, devices, error, notice) => devicesViewRef.value?.show(device, devices, error, notice),
   hideDevices: async () => { await devicesViewRef.value?.hide(); },
   showWifi: (device, networks, error) => wifiViewRef.value?.show(device, networks, { error }),
   hideWifi: async () => { await wifiViewRef.value?.hide(); },
