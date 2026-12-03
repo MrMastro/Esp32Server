@@ -38,6 +38,7 @@ import { App } from '@capacitor/app'
 import { Capacitor } from '@capacitor/core'
 import { Modal } from 'bootstrap'
 import PresetMemoryList from './PresetMemoryList.vue'
+import { colorPickerOpen } from '../utils/ColorPickerState'
 import PresetMemory from '../models/PresetMemory'
 import { ConnectionInfo, isRemote } from '../models/Esp32Model'
 import { version } from '../../package.json'
@@ -85,6 +86,7 @@ const info = computed(() => {
 
 // Tasto Indietro di Android: dalle pagine al menu, dal menu chiude.
 function onBack() {
+  if (colorPickerOpen.value) return // si chiude il picker
   if (page.value === 'menu') hide()
   else page.value = 'menu'
 }

@@ -21,8 +21,7 @@
               class="border rounded-pill form-select-sm" style="font-size: 11px; text-align: center;">
               <option v-for="o in f.options" :key="o.value" :value="o.value">{{ o.label }}</option>
             </select>
-            <input v-else-if="f.type === 'color'" :id="id(f)" :value="form[f.section][f.key]" type="color" class="colorInput"
-              @input="form[f.section][f.key] = $event.target.value.toUpperCase()" />
+            <ColorPicker v-else-if="f.type === 'color'" :id="id(f)" v-model="form[f.section][f.key]" class="colorInput" :title="f.label" :led="false" />
             <PasswordInput v-else-if="f.type === 'password'" :id="id(f)" v-model="form[f.section][f.key]" :maxlength="f.maxLength" />
             <input v-else :id="id(f)" v-model="form[f.section][f.key]" :type="f.type" :maxlength="f.maxLength" />
           </div>
@@ -34,6 +33,7 @@
 
 <script setup>
 import PasswordInput from './PasswordInput.vue'
+import ColorPicker from './ColorPicker.vue'
 import { isRemoteFieldDisabled, REMOTE_CARDS } from '../models/RemoteSettingModel'
 
 const props = defineProps({ form: { type: Object, required: true } })

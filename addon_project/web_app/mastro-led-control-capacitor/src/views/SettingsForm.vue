@@ -36,8 +36,7 @@
           </div>
           <div class="text-center d-xl-flex flex-column justify-content-xl-center align-items-xl-center containerOfComponent">
             <div class="text-center d-xl-flex justify-content-xl-center align-items-xl-center">
-              <input id="device-color" :value="form.deviceColor" type="color" class="colorInput"
-                @input="form.deviceColor = $event.target.value.toUpperCase()" />
+              <ColorPicker id="device-color" v-model="form.deviceColor" class="colorInput" title="Colore dispositivo" :led="false" />
             </div>
           </div>
         </div>
@@ -329,6 +328,7 @@
 import { computed } from 'vue'
 import PasswordInput from './PasswordInput.vue'
 import GroupColorView from './GroupColorView.vue'
+import ColorPicker from './ColorPicker.vue'
 import { usesPhysicalJoystick, usesWirelessJoystick } from '../models/SettingModel'
 
 const props = defineProps({

@@ -4,15 +4,15 @@
       class="text-center d-flex d-lg-flex d-xl-flex flex-row justify-content-lg-center align-items-lg-center justify-content-xl-center align-items-xl-center containerColor"
       style="margin-top: 5px; margin-bottom: 5px;"
     >
-      <input
+      <ColorPicker
         v-for="(hex, index) in visibleColors"
         :key="index"
-        type="color"
-        class="d-lg-flex m-auto justify-content-lg-center align-items-lg-center colorInput form-control bg-dark"
-        style="width: 50px; height: 40px;"
-        :value="hex"
+        class="d-lg-flex m-auto colorInput form-control bg-dark"
+        style="width: 50px; height: 40px; padding: 4px;"
+        :model-value="hex"
+        :title="visibleColors.length > 1 ? `Colore ${index + 1}` : 'Colore'"
         :disabled="onlyRead"
-        @input="onColorInput(index, $event.target.value)"
+        @update:model-value="onColorInput(index, $event)"
       />
     </div>
 
@@ -50,6 +50,7 @@
 // Qui manteniamo la stessa costante.
 import { ref, computed, watch } from 'vue'
 import ColorUtils from '../utils/ColorUtils.js'
+import ColorPicker from './ColorPicker.vue'
 import LedColorRequest from '../models/request/LedColorRequest'
 
 const MAX_SLOTS = 5

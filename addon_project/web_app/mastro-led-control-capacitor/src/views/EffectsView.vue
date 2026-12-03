@@ -146,6 +146,7 @@ import { App } from '@capacitor/app'
 import { Capacitor } from '@capacitor/core'
 import { Modal } from 'bootstrap'
 import EffectEditor from './EffectEditor.vue'
+import { colorPickerOpen } from '../utils/ColorPickerState'
 import PresetMemoryPanel from './PresetMemoryPanel.vue'
 import TriggerPicker from './TriggerPicker.vue'
 import { cleanConfig, cleanPreset } from '../models/PresetMemory'
@@ -308,6 +309,7 @@ function undoLoad() {
 
 // Tasto Indietro: prima chiude il pannello della memoria.
 function onBack() {
+  if (colorPickerOpen.value) return // si chiude il picker
   if (panel.value) panel.value = null
   else askClose()
 }

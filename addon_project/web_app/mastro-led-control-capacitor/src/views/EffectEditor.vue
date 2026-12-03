@@ -26,9 +26,9 @@
       <div class="line">
         <span class="caption">{{ maxColors > 1 ? 'Colori' : 'Colore' }}</span>
         <span class="colors">
-          <label v-for="(c, i) in config.colors" :key="i" class="swatch" :style="{ background: toHex(c), boxShadow: `0 0 12px ${toHex(c)}66` }">
-            <input type="color" :value="toHex(c)" :aria-label="`Colore ${i + 1}`" @input="config.colors[i] = fromHex($event.target.value)" />
-          </label>
+          <ColorPicker v-for="(c, i) in config.colors" :key="i" class="swatch" :style="{ boxShadow: `0 0 12px ${toHex(c)}66` }"
+            :model-value="toHex(c)" :title="`Colore ${i + 1}`"
+            @update:model-value="config.colors[i] = fromHex($event)" />
           <button v-if="config.colors.length < maxColors" class="round" type="button" aria-label="Aggiungi colore"
             @click="config.colors.push({ ...(config.colors.at(-1) ?? { r: 255, g: 255, b: 255 }) })">
             <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg>
@@ -55,6 +55,7 @@
 
 <script setup>
 import { computed } from 'vue'
+import ColorPicker from './ColorPicker.vue'
 import { DELTA_MAX, DELTA_MIN, effectLabel, effectWarning, fitColors, fromHex, NO_EFFECT, toHex } from '../models/PresetModel'
 
 // Modifica direttamente l'oggetto ricevuto: è della copia locale di EffectsView.
@@ -181,20 +182,14 @@ function onEffect(name) {
   gap: 10px;
 }
 .swatch {
-  position: relative;
   width: 40px;
   height: 40px;
   margin: 0;
+  padding: 0;
   border: 2px solid #ffffffcc;
   border-radius: 50%;
-  overflow: hidden;
-}
-.swatch input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
+  --cp-swatch-border: 0;
+  --cp-swatch-radius: 50%;
 }
 .round {
   width: 40px;

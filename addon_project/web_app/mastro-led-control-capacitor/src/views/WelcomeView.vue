@@ -301,6 +301,7 @@ import { Modal } from 'bootstrap'
 import SettingsForm from './SettingsForm.vue'
 import RemoteSettingsForm from './RemoteSettingsForm.vue'
 import WifiNetworksEditor from './WifiNetworksEditor.vue'
+import { colorPickerOpen } from '../utils/ColorPickerState'
 import { useWelcome } from '../controllers/WelcomeController'
 import { prepareSettingsForSave, validateSettings } from '../models/SettingModel'
 import { prepareRemoteSettingsForSave, validateRemoteSettings } from '../models/RemoteSettingModel'
@@ -444,7 +445,7 @@ function show() {
   consent.value = false
   firstSetup.value = false
   reach.value = 'idle'
-  if (Capacitor.isNativePlatform()) backListener ??= App.addListener('backButton', () => hide())
+  if (Capacitor.isNativePlatform()) backListener ??= App.addListener('backButton', () => { if (!colorPickerOpen.value) hide() })
   modalInstance?.show()
 }
 
