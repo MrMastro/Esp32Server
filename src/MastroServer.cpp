@@ -33,6 +33,25 @@ public:
 };
 // DNSServer dnsServer;
 
+// Nome di rete (hostname DHCP, quello che mostrano router e antivirus) dal deviceName, come fa il MastroRemote.
+// Ammessi solo lettere, cifre e '-': gli altri caratteri diventano '-' ("Mastro Device_1" -> "Mastro-Device-1").
+// Senza, il core usa "esp32-" + parte del MAC.
+static String networkHostnameFromDeviceName(const String &deviceName)
+{
+    String name;
+    for (size_t i = 0; i < deviceName.length() && name.length() < 32; i++)
+    {
+        char c = deviceName[i];
+        if (isalnum((unsigned char)c))
+            name += c;
+        else if (name.length() > 0 && !name.endsWith("-"))
+            name += '-';
+    }
+    while (name.endsWith("-"))
+        name.remove(name.length() - 1);
+    return name.length() > 0 ? name : String("MastroDevice");
+}
+
 MastroServer::MastroServer()
 {
     pointWebServer = nullptr;
@@ -112,6 +131,8 @@ boolean MastroServer::initWIFI(const WifiNetworkList &wifiNetworks)
     logInfoln("init WIFI mode");
 
     WiFi.persistent(false); // piu' reti: senza, ogni tentativo riscriverebbe la flash
+    // prima della connessione: il nome va al router nella richiesta DHCP
+    WiFi.setHostname(networkHostnameFromDeviceName(deviceName).c_str());
     WiFi.mode(WIFI_STA);
     wifiCommunicationMode = "WIFI_STA";
 
@@ -141,8 +162,10 @@ boolean MastroServer::initWIFI(const WifiNetworkList &wifiNetworks)
 void MastroServer::initAP(String ssid, String password)
 {
     logInfoln("init AP mode");
+    WiFi.setHostname(networkHostnameFromDeviceName(deviceName).c_str()); // per il tentativo sulla rete principale
     WiFi.mode(WIFI_AP_STA);
     wifiCommunicationMode = "WIFI_AP_STA";
+    WiFi.softAPsetHostname(networkHostnameFromDeviceName(deviceName).c_str());
     WiFi.softAP(ssid, password);
     // dnsServer.start(53, "*", WiFi.softAPIP());
     //  Print the AP IP address to the serial monitor
