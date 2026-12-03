@@ -40,6 +40,12 @@ void getPresets(AsyncWebServerRequest *request);
 void savePresets(AsyncWebServerRequest *request);
 void savePresetsBody(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total);
 
+//CalibrationController (taratura colori delle strisce WS2811, App Android)
+// richiedono le credenziali, vedi isAuthorized()
+void calibrationPreview(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total);
+void calibrationEnd(AsyncWebServerRequest *request);
+void calibrationSave(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total);
+
 //RemoteControllers (joystick wireless)
 void remotePair(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total);
 

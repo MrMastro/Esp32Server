@@ -25,6 +25,8 @@ public:
     void setPresets(LedPresetListModel* p);
     boolean saveSettings(String path, SettingsModel s);
     boolean saveInitialSettings(String path, InitialSettingSaveModel s);
+    // Salva la taratura colori di una striscia WS2811 senza toccare il resto (niente riavvio)
+    boolean saveColorCalibration(String path, TYPE_STRIP strip, const ColorCalibrationModel &calibration);
     boolean changeSetting(String key, String value);
     String getJsonSettings();
 protected:

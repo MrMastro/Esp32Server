@@ -12,6 +12,39 @@ export interface LedSettings {
   enableStripRgb: boolean
   pinLedDinRgb: number
   pinLedCinRgb: number
+  // taratura colori per striscia; assenti nei firmware più vecchi
+  colorCalibrationWs2811Matrix?: ColorCalibration
+  colorCalibrationWs2811?: ColorCalibration
+}
+
+// Rispecchia ColorCalibrationModel.h del firmware
+export interface ColorCalibration {
+  enableCurrentLimiter: boolean
+  maxCurrentMa: number
+  // bilanciamento dei canali in percentuale (100 = invariato)
+  gainR: number
+  gainG: number
+  gainB: number
+}
+
+export type CalibrationStrip = 'WS2811_MATRIX' | 'WS2811'
+export const CALIBRATION_KEY: Record<CalibrationStrip, 'colorCalibrationWs2811Matrix' | 'colorCalibrationWs2811'> = {
+  WS2811_MATRIX: 'colorCalibrationWs2811Matrix',
+  WS2811: 'colorCalibrationWs2811',
+}
+export const MIN_GAIN = 30
+export const MAX_GAIN = 100
+export const neutralCalibration = (): ColorCalibration => ({ enableCurrentLimiter: false, maxCurrentMa: 2000, gainR: 100, gainG: 100, gainB: 100 })
+
+export const hasCalibration = (s: SettingsModel) => s.ledSettings?.colorCalibrationWs2811Matrix !== undefined
+
+// Strisce che si possono tarare: quelle abilitate nelle impostazioni salvate sul dispositivo
+export const calibrationStrips = (s: SettingsModel) => {
+  const led = s.ledSettings
+  const strips: { strip: CalibrationStrip; label: string; pixels: number }[] = []
+  if (led.enableStripWs2811Matrix) strips.push({ strip: 'WS2811_MATRIX', label: 'Matrice', pixels: led.numLedWs2811Matrix })
+  if (led.enableStripWs2811) strips.push({ strip: 'WS2811', label: 'Striscia', pixels: led.numLedWs2811 })
+  return strips
 }
 
 export interface JoystickSettings {
@@ -77,6 +110,28 @@ export const prepareSettingsForSave = (form: SettingsModel, original: SettingsMo
 }
 
 const MIN_WIRELESS_TIMEOUT_S = 5
+// Limitatore di corrente: stesse regole del firmware (LedSettingsModel.h e DriverLed).
+// Stima per pixel: 1 mA a riposo + 20 mA per canale (R, G, B) a piena luminosità.
+const MA_IDLE_PER_PIXEL = 1
+const MA_FULL_WHITE_PER_PIXEL = MA_IDLE_PER_PIXEL + 3 * 20
+// margine minimo per i colori oltre al consumo a riposo: sotto questo i LED sarebbero spenti
+const MIN_COLOR_BUDGET_MA = 200
+export const CURRENT_LIMIT_STEP_MA = 100
+export const MAX_CURRENT_LIMIT_MA = 20000
+const roundUpStep = (ma: number) => Math.ceil(ma / CURRENT_LIMIT_STEP_MA) * CURRENT_LIMIT_STEP_MA
+
+// Corrente stimata con tutti i LED della striscia accesi bianchi al massimo
+export const fullWhiteCurrentMa = (pixels: number) => pixels * MA_FULL_WHITE_PER_PIXEL
+
+// Il limite vale per ciascuna striscia: il minimo dipende dai suoi pixel (sotto, i LED resterebbero spenti)
+export const currentLimitRange = (pixels: number) => {
+  const min = roundUpStep(pixels * MA_IDLE_PER_PIXEL + MIN_COLOR_BUDGET_MA)
+  const max = Math.min(MAX_CURRENT_LIMIT_MA, Math.max(roundUpStep(fullWhiteCurrentMa(pixels)), min + CURRENT_LIMIT_STEP_MA))
+  return { min, max }
+}
+
+// mA -> "2,4 A"
+export const formatAmps = (ma: number) => `${(ma / 1000).toLocaleString('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} A`
 
 // Controlli sui valori prima dell'invio: null se va tutto bene. I primi sono gli stessi del firmware (validators.cpp).
 export const validateSettings = (s: SettingsModel): string | null => {

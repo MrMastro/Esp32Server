@@ -12,6 +12,10 @@ const ConstantApiList = (() => {
     const getInfoEsp32Hello =   "/api/v1/getInfoHello";
     const searchDevicesApi =    "/api/v1/searchDevices"; // MastroRemote: POST avvia la ricerca, GET lo stato
     const testDeviceApi =       "/api/v1/testDevice"; // MastroRemote: POST prova il collegamento con un MastroDevice, GET l'esito
+    // MastroDevice: taratura colori delle strisce WS2811 (anteprima dal vivo, fine, salvataggio senza riavvio)
+    const calibrationPreviewApi = "/api/v1/calibration/preview";
+    const calibrationEndApi =     "/api/v1/calibration/end";
+    const calibrationSaveApi =    "/api/v1/calibration/save";
     // Millisecondi (nella versione Cordova erano secondi)
     const timeoutMs = 15000;
     const timeoutForSearchtMs = 3000;
@@ -31,6 +35,9 @@ const ConstantApiList = (() => {
         getInfoEsp32Hello,
         searchDevicesApi,
         testDeviceApi,
+        calibrationPreviewApi,
+        calibrationEndApi,
+        calibrationSaveApi,
         getAvaibleEffects,
         timeoutMs,
         timeoutForSearchtMs,

@@ -144,6 +144,24 @@ void EffectOrchestrator::setColors(std::vector<RgbColor> colors)
   colorsEffect = colors;
 }
 
+void EffectOrchestrator::resumeAfterPause()
+{
+  if (!operative || driver == nullptr)
+  {
+    return;
+  }
+  if (!running)
+  {
+    driver->clear(typeLed);
+    return;
+  }
+  // END_STEP resta: un effetto in chiusura termina normalmente
+  if (actualStep == STEP_LIFE_LED_EFFECT::LOOP_STEP)
+  {
+    actualStep = STEP_LIFE_LED_EFFECT::BEGIN_STEP;
+  }
+}
+
 void EffectOrchestrator::setDriver(DriverLed *d)
 {
   this->driver = d;

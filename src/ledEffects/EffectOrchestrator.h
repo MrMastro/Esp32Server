@@ -29,15 +29,18 @@ class EffectOrchestrator{
         void setColors(std::vector<RgbColor> colors);
         //void addEffect(Effect* e);
         void setDriver(DriverLed* driver);
+        // Dopo una pausa in cui la striscia ha mostrato altro (taratura colori): l'effetto in corso riparte
+        // dall'inizio, se non c'era nessun effetto la striscia si spegne
+        void resumeAfterPause();
     private:
         String name;
-        boolean operative;
-        boolean running;
+        boolean operative = false;
+        boolean running = false;
         TYPE_STRIP typeLed;
         DriverLed* driver;
         SerialService* serialService;
 
-        STEP_LIFE_LED_EFFECT actualStep;
+        STEP_LIFE_LED_EFFECT actualStep = STEP_LIFE_LED_EFFECT::OFF;
 
         //Params
         String effect;

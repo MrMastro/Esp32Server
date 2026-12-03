@@ -48,7 +48,9 @@
            imperativa tramite template ref + defineExpose, invece di forzare
            tutto a v-if/v-model, per restare più fedeli al comportamento
            originale (bootstrap.Modal gestisce le sue transizioni). -->
-      <SettingsView ref="settingsViewRef" @save="onSaveSettings" @manage-wifi="onManageWifi" />
+      <SettingsView ref="settingsViewRef" @save="onSaveSettings" @manage-wifi="onManageWifi" @calibrate="onCalibrate" />
+      <CalibrationView ref="calibrationViewRef" :send-preview="calibrationPreview" :send-end="calibrationEnd" :send-save="calibrationSave"
+        @saved="(device, key, calibration) => settingsViewRef?.updateCalibration(key, calibration)" @closed="() => settingsViewRef?.reopen()" />
       <RemoteSettingsView ref="remoteSettingsViewRef" @save="onSaveSettings" @manage-wifi="onManageWifi" />
       <WifiNetworksView ref="wifiViewRef" @save="saveWifi" @cancel="(device) => settingsViewOf(device).reopen()" />
       <EspDevicesView ref="devicesViewRef" :known-devices="knownDevices" :password-of="passwordOf" :test-device="testDevice" @save="saveDevices" @search-devices="searchDevices" />
@@ -80,6 +82,7 @@ import SettingsView from '../views/SettingsView.vue'
 import RemoteSettingsView from '../views/RemoteSettingsView.vue'
 import WifiNetworksView from '../views/WifiNetworksView.vue'
 import EffectsView from '../views/EffectsView.vue'
+import CalibrationView from '../views/CalibrationView.vue'
 import EspDevicesView from '../views/EspDevicesView.vue'
 import LoginView from '../views/LoginView.vue'
 import GeneralMenuView from '../views/GeneralMenuView.vue'
@@ -95,6 +98,7 @@ const remoteSettingsViewRef = ref(null);
 const wifiViewRef = ref(null);
 const devicesViewRef = ref(null);
 const effectsViewRef = ref(null);
+const calibrationViewRef = ref(null);
 
 // Ogni ruolo ha la sua finestra: MastroDevice e MastroRemote hanno configurazioni diverse.
 const settingsViewOf = (device) => (isRemote(device) ? remoteSettingsViewRef : settingsViewRef).value;
@@ -113,7 +117,7 @@ const esp32 = useEsp32Connections({
 const { connections, search, advancedSearch, updateStatus, updateStatusInBackground, toggle, findConfigured } = esp32;
 const { effects, updateEffects, startEffect, stopEffect, saveInitialEffect, clearInitialEffect } = useLedCommands(esp32);
 
-const { login, save, saveWifi, saveDevices, searchDevices, testDevice, saveEffects, preview, passwordOf } = useDeviceSettings(esp32, {
+const { login, save, saveWifi, saveDevices, searchDevices, testDevice, saveEffects, preview, passwordOf, calibrationPreview, calibrationEnd, calibrationSave } = useDeviceSettings(esp32, {
   showLogin: (device, error) => loginViewRef.value?.show(device, error),
   hideLogin: async () => { await loginViewRef.value?.hide(); },
   forgetPassword: (macAdress) => loginViewRef.value?.forgetPassword(macAdress),
@@ -153,6 +157,12 @@ const onManageWifi = async (device) => {
   wifiViewRef.value?.show(device, wifiNetworks, { communicationMode, dirty: view.isDirty() });
 };
 const onSaveSettings = (device, settings) => save(device, settings);
+// La taratura colori prende il posto delle impostazioni; chiudendola si ritrovano le modifiche in corso.
+const onCalibrate = async (device) => {
+  const settings = settingsViewRef.value.getSettings();
+  await settingsViewRef.value.hide();
+  calibrationViewRef.value?.show(device, settings);
+};
 // Impostazioni generali dell'app: quelle di un dispositivo si aprono dalla sua riga.
 const onOpenSettings = () => menuViewRef.value?.show();
 // Procedura di benvenuto: prima configurazione di un MastroDevice via cavo USB.

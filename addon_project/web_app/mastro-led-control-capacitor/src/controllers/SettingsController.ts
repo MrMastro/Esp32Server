@@ -4,6 +4,8 @@ import UnauthorizedErrorException from '../exceptions/UnauthorizedErrorException
 import { isRemote, type Esp32Model } from '../models/Esp32Model'
 import type { EffectConfig, EffectInfo, EffectsSave, PresetData, Strips } from '../models/PresetModel'
 import type SettingsModel from '../models/SettingModel'
+import { CALIBRATION_KEY, type CalibrationStrip, type ColorCalibration } from '../models/SettingModel'
+import CalibrationService from '../services/CalibrationService'
 import LedService from '../services/LedService'
 import PresetService from '../services/PresetService'
 import SettingsService, { devicePasswordOf, isRemoteSettings, isSearchFinished, rebootTimeoutMs, type DeviceSearchStatus, type DeviceSettings, type DeviceTestStatus } from '../services/SettingsService'
@@ -293,8 +295,35 @@ export const useDeviceSettings = ({ run, notify, setOnline, waitReboot }: Connec
     }
   }
 
+  // Taratura colori: senza finestra di attesa, null se è andata, altrimenti il motivo.
+  const withCredentials = async (device: Esp32Model, action: (ip: string, credentials: Credentials) => Promise<unknown>) => {
+    const { ip, macAdress } = device.infoConnection!
+    const credentials = credentialsByMac.get(macAdress)
+    if (!credentials) return FrontEndMessage.unauthorizedRelogin
+    try {
+      await action(ip, credentials)
+      setOnline(device, true)
+      return null
+    } catch (error) {
+      console.error(error)
+      if (error instanceof UnauthorizedErrorException) return FrontEndMessage.unauthorizedRelogin
+      if (error instanceof NoConnectException) return FrontEndMessage.noConnect
+      return describeError(error)
+    }
+  }
+  const calibrationPreview = (device: Esp32Model, strip: CalibrationStrip, calibration: ColorCalibration, color: { r: number; g: number; b: number }) =>
+    withCredentials(device, (ip, credentials) => CalibrationService.preview(ip, strip, calibration, color, credentials))
+  const calibrationEnd = (device: Esp32Model) => withCredentials(device, (ip, credentials) => CalibrationService.end(ip, credentials))
+  const calibrationSave = async (device: Esp32Model, strip: CalibrationStrip, calibration: ColorCalibration) => {
+    const error = await withCredentials(device, (ip, credentials) => CalibrationService.save(ip, strip, calibration, credentials))
+    // le impostazioni in memoria seguono il dispositivo: un salvataggio successivo non riscrive i valori vecchi
+    const settings = settingsByMac.get(device.infoConnection!.macAdress) as SettingsModel | undefined
+    if (!error && settings?.ledSettings) settings.ledSettings[CALIBRATION_KEY[strip]] = { ...calibration }
+    return error
+  }
+
   // password già usata con successo da quando l'app è aperta
   const passwordOf = (macAdress: string) => credentialsByMac.get(macAdress)?.devicePassword ?? ''
 
-  return { login, save, saveWifi, saveDevices, searchDevices, testDevice, saveEffects, preview, passwordOf }
+  return { login, save, saveWifi, saveDevices, searchDevices, testDevice, saveEffects, preview, passwordOf, calibrationPreview, calibrationEnd, calibrationSave }
 }

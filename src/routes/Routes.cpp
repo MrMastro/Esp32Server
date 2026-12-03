@@ -18,4 +18,7 @@ void initRoutes(MastroServer &srv)
   srv.setCustomApi("/api/v1/savePresets",HTTP_POST, savePresets, savePresetsBody);
   srv.setCustomApi("/api/v1/getInfoHello",HTTP_GET, getInfoHello);
   srv.setCustomApi("/api/v1/remote/pair",HTTP_POST, remotePair);
+  srv.setCustomApi("/api/v1/calibration/preview",HTTP_POST, calibrationPreview);
+  srv.setCustomApi("/api/v1/calibration/end",HTTP_POST, calibrationEnd);
+  srv.setCustomApi("/api/v1/calibration/save",HTTP_POST, calibrationSave);
 }

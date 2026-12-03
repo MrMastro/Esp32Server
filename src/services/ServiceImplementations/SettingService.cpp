@@ -66,6 +66,25 @@ boolean SettingService::saveInitialSettings(String path, InitialSettingSaveModel
     return true;
 }
 
+boolean SettingService::saveColorCalibration(String path, TYPE_STRIP strip, const ColorCalibrationModel &calibration)
+{
+    SettingsModel updated = *settings;
+    if (strip == TYPE_STRIP::WS2811)
+        updated.ledSettings.calibrationWs2811 = calibration;
+    else if (strip == TYPE_STRIP::WS2811_MATRIX)
+        updated.ledSettings.calibrationWs2811Matrix = calibration;
+    else
+        return false;
+    String content = updated.toJson();
+    if (!writeFile(path, content))
+    {
+        serialService->logWarning("An Error has occurred while save color calibration", getNameService(), "saveColorCalibration");
+        return false;
+    }
+    *settings = updated;
+    return true;
+}
+
 boolean SettingService::changeSetting(String key, String value)
 {
     SettingsModel newSettings;

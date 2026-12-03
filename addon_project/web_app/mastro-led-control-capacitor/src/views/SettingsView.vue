@@ -9,7 +9,7 @@
 
         <div class="modal-body d-xl-flex flex-column align-self-stretch justify-content-xl-center align-items-xl-center">
 
-          <SettingsForm :form="form" :original="original">
+          <SettingsForm :form="form" :original="original" :calibrate="() => $emit('calibrate', esp32Selected)">
             <template #wifi>
               <div class="wifiBox">
                 <button class="btn btn-outline-light btn-sm wifiButton" type="button" @click="$emit('manage-wifi', esp32Selected)">
@@ -44,7 +44,7 @@ import SettingsForm from './SettingsForm.vue'
 import { ignoresEnableJoystick, prepareSettingsForSave, usesWirelessJoystick, validateSettings } from '../models/SettingModel'
 import { wifiNetworksWarning } from '../models/WifiNetworkModel'
 
-const emit = defineEmits(['save', 'manage-wifi'])
+const emit = defineEmits(['save', 'manage-wifi', 'calibrate'])
 
 const modalRef = ref(null)
 let modalInstance = null
@@ -130,7 +130,14 @@ const isDirty = () => JSON.stringify(form.value) !== JSON.stringify(original.val
 const reopen = () => modalInstance?.show()
 const getSettings = () => original.value
 
-defineExpose({ show, hide, reopen, isDirty, getSettings })
+// Taratura salvata dalla sua schermata (senza riavvio): un Salva successivo non deve riscrivere quella vecchia
+function updateCalibration(key, calibration) {
+  for (const settings of [form.value, original.value]) {
+    if (settings.ledSettings) settings.ledSettings[key] = { ...calibration }
+  }
+}
+
+defineExpose({ show, hide, reopen, isDirty, getSettings, updateCalibration })
 </script>
 
 <style scoped src="./settingsModal.css"></style>

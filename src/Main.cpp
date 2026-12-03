@@ -193,6 +193,8 @@ void initServices(HardwareSerial *serialPointer)
 
   myDriver = new DriverLed(ws2811Matrix, ws2811Strip, rgbStrip);
   ledService = LedService(myDriver, s.ledSettings.enableStripRgb, s.ledSettings.enableStripWs2811, s.ledSettings.enableStripWs2811Matrix);
+  ledService.setSavedCalibration(TYPE_STRIP::WS2811, s.ledSettings.calibrationWs2811);
+  ledService.setSavedCalibration(TYPE_STRIP::WS2811_MATRIX, s.ledSettings.calibrationWs2811Matrix);
 
   servicesCollector.attachServer(&mastroServer);
   servicesCollector.addService(&commandService, "CommandService", &s);
@@ -491,6 +493,8 @@ void ledTask(void *pvParameters)
     if (!servicesCollector.isBusyForServiceApi())
     {
       boolean executedCorrectly = false;
+      // Taratura colori dall'App Android: le strisce WS2811 mostrano i colori di prova al posto dell'effetto
+      const boolean calibrating = ((LedService *)servicesCollector.getService("LedService"))->runCalibrationStep();
 
       // Controllo e gestione per RGB
       if (s.ledSettings.enableStripRgb)
@@ -503,7 +507,7 @@ void ledTask(void *pvParameters)
         }
       }
 
-      if (s.ledSettings.enableStripWs2811)
+      if (s.ledSettings.enableStripWs2811 && !calibrating)
       {
         executedCorrectly = ((LedService *)servicesCollector.getService("LedService"))->runWs2811LifeCycle();
         if (!executedCorrectly)
@@ -511,7 +515,7 @@ void ledTask(void *pvParameters)
           vTaskDelay(TIME_MS_FOR_ERROR_EXECUTION / portTICK_PERIOD_MS);  // Usa vTaskDelay per ridurre il carico
         }
       }
-      if (s.ledSettings.enableStripWs2811Matrix)
+      if (s.ledSettings.enableStripWs2811Matrix && !calibrating)
       {
         executedCorrectly = ((LedService *)servicesCollector.getService("LedService"))->runWs2811MatrixLifeCycle();
         if (!executedCorrectly)

@@ -208,6 +208,16 @@
             </div>
           </div>
         </div>
+
+        <!-- assente nei firmware più vecchi; solo dove chi usa il modulo apre la schermata (non nel benvenuto) -->
+        <div v-if="calibrate && hasCalibration(original)" class="calibrationBox">
+          <button class="btn btn-outline-light btn-sm calibrationButton" type="button" :disabled="!calibrationStrips(original).length" @click="calibrate">
+            Taratura colori
+          </button>
+          <small v-if="!calibrationStrips(original).length">Abilita e salva una striscia WS2811 o la matrice per tararne i colori.</small>
+          <small v-else-if="stripsChanged">Le strisce modificate qui si potranno tarare dopo aver salvato.</small>
+          <small v-else>Colori sbagliati (il giallo sembra arancione) o riavvii con i colori chiari? Sistemali guardando i LED.</small>
+        </div>
       </div>
 
       <div class="border rounded-0 d-flex flex-column visible" style="margin-top: 10px; margin-bottom: 10px;">
@@ -329,12 +339,20 @@ import { computed } from 'vue'
 import PasswordInput from './PasswordInput.vue'
 import GroupColorView from './GroupColorView.vue'
 import ColorPicker from './ColorPicker.vue'
-import { usesPhysicalJoystick, usesWirelessJoystick } from '../models/SettingModel'
+import { calibrationStrips, hasCalibration, usesPhysicalJoystick, usesWirelessJoystick } from '../models/SettingModel'
 
 const props = defineProps({
   form: { type: Object, required: true },
   // valori letti dal dispositivo: per gli avvisi sulle modifiche
   original: { type: Object, required: true },
+  // apre la taratura colori; assente: pulsante nascosto
+  calibrate: { type: Function, default: null },
+})
+
+// strisce abilitate o pixel cambiati e non ancora salvati: la taratura usa quelle del dispositivo
+const stripsChanged = computed(() => {
+  const keys = ['enableStripWs2811Matrix', 'numLedWs2811Matrix', 'enableStripWs2811', 'numLedWs2811']
+  return keys.some((k) => props.form.ledSettings[k] !== props.original.ledSettings?.[k])
 })
 
 const KNOWN_MODES = ['AP_MODE', 'WIFI_MODE', 'BLUETOOTH_MODE']
@@ -350,6 +368,20 @@ const modeWarning = computed(() => {
 
 <style scoped src="./settingsModal.css"></style>
 <style scoped>
+.calibrationBox {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 12px 0 4px;
+  text-align: left;
+}
+.calibrationButton {
+  width: 100%;
+}
+.calibrationBox small {
+  font-size: 12px;
+  opacity: 0.8;
+}
 .colorInput {
   width: 60px;
   height: 32px;
