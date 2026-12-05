@@ -12,7 +12,7 @@ struct eth_addr;
 // Dispositivi conosciuti (ESP32 del progetto principale), letti da /config/espDevices.json:
 // Al massimo ESP_DEVICES_MAX dispositivi (quelli in più vengono ignorati).
 // [
-//   { "deviceName": "Esp32Server", "ip": "172.17.252.192", "macAdress": "14:33:5C:02:7B:A0", "deviceColor": "#52A3BA",
+//   { "deviceName": "Esp32Server", "ip": "192.168.1.50", "macAdress": "AA:BB:CC:DD:EE:FF", "deviceColor": "#52A3BA",
 //     "devicePassword": "...", "enable": true },
 //   ...
 // ]

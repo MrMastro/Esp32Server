@@ -235,8 +235,8 @@ export default class Esp32ConnectionService {
     }
 
     async createFakeVector() {
-        this.createFakeEsp32("MastroDevice", "192.168.64.63", "08:D1:F9:E1:8C:00");
-        this.createFakeEsp32("MastroDevice2", "192.168.64.64", "08:D1:F9:E1:8C:22");
-        this.createFakeEsp32("MastroDevice3", "192.168.64.65", "08:D1:F9:E1:8C:33");
+        this.createFakeEsp32("MastroDevice", "192.168.1.101", "AA:BB:CC:DD:EE:00");
+        this.createFakeEsp32("MastroDevice2", "192.168.1.102", "AA:BB:CC:DD:EE:22");
+        this.createFakeEsp32("MastroDevice3", "192.168.1.103", "AA:BB:CC:DD:EE:33");
     }
 }

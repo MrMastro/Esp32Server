@@ -24,7 +24,7 @@ Progetto PlatformIO (piattaforma pioarduino, Arduino core 3.x).
    target = esp32_2          ; usa la sezione [ota_esp32_2]
 
    [ota_esp32_1]
-   ip = 172.16.250.100
+   ip = 192.168.1.50
    password = ...
 
    [ota_esp32_2]
@@ -251,7 +251,7 @@ Lista dei dispositivi conosciuti (ESP32 del progetto principale), compilata a ma
 
 ```json
 [
-  { "deviceName": "MastroDevice", "ip": "172.17.252.192", "macAdress": "14:33:5C:02:7B:A0", "deviceColor": "#52A3BA",
+  { "deviceName": "MastroDevice", "ip": "192.168.1.50", "macAdress": "AA:BB:CC:DD:EE:FF", "deviceColor": "#52A3BA",
     "devicePassword": "password_del_dispositivo" }
 ]
 ```
@@ -308,7 +308,7 @@ può aprire da **Esplora risorse via WiFi** (WebDAV):
    Il nome deriva da `deviceName` di `main_settings.json`: minuscolo, con `_`, spazi e punti sostituiti
    da `-` (negli indirizzi di rete il `_` non è valido), es. `ESP32_Remote` → `esp32-remote.local`;
 3. in Esplora risorse: tasto destro su *Questo PC* → **Connetti unità di rete** → cartella
-   `http://esp32-remote.local/` (se il nome non viene trovato usa l'IP, es. `http://172.17.252.107/`) (oppure scrivi `\\172.17.252.107\DavWWWRoot` nella barra degli indirizzi);
+   `http://esp32-remote.local/` (se il nome non viene trovato usa l'IP, es. `http://192.168.1.60/`) (oppure scrivi `\\192.168.1.60\DavWWWRoot` nella barra degli indirizzi);
 4. se l'indirizzo non si apre (es. PC collegato dopo l'avvio, hotspot che non inoltra i multicast): **tieni
    premuto SW per 2 secondi**. Il telecomando riannuncia il nome e si presenta a tutta la rete (ARP), poi ripete
    il nome ogni minuto fino al riavvio. Se Windows aveva appena fallito, ricorda l'errore per 60 s: aspetta;

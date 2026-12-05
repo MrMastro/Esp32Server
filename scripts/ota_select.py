@@ -5,7 +5,7 @@
 #   target = esp32_1              ; nome del dispositivo da aggiornare
 #
 #   [ota_esp32_1]                  ; una sezione [ota_<nome>] per ogni dispositivo
-#   ip = 172.17.252.192
+#   ip = 192.168.1.50
 #   password = ...              ; devicePassword del suo settings.json
 #
 # Il target si può anche scegliere al volo senza toccare i file, con la variabile d'ambiente OTA_TARGET:

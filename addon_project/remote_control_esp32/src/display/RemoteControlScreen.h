@@ -20,7 +20,7 @@ struct RemoteControlScreenOptions
 // è cambiato (max ~30 fps). La lettura è fuori, così la direzione si invia ai dispositivi senza passare dallo schermo.
 void remoteControlScreenUpdate(Joystick &joystick, J_DIRECTION direction, const RemoteControlScreenOptions &options);
 
-// Testo della riga sotto l'intestazione (es. "IP 172.17.252.107  OTA ON").
+// Testo della riga sotto l'intestazione (es. "IP 192.168.1.60  OTA ON").
 void remoteControlScreenSetNetworkInfo(const String &info);
 
 // Modalita' di comunicazione in basso al centro ("ESP-NOW" / "API-CALL"); nullptr = nessuna scritta.

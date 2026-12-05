@@ -244,8 +244,8 @@ entrambi, come il login.
 [
   {
     "deviceName": "MastroDevice",
-    "ip": "172.17.252.192",
-    "macAdress": "14:33:5C:02:7B:A0",
+    "ip": "192.168.1.50",
+    "macAdress": "AA:BB:CC:DD:EE:FF",
     "deviceColor": "#52A3BA",
     "devicePassword": "password_del_dispositivo"
   }
@@ -262,7 +262,7 @@ Richiesta:
 {
   "deviceName": "MastroDevice",
   "devicePassword": "password_del_dispositivo",
-  "remoteMac": "58:E6:C5:15:C3:90",
+  "remoteMac": "AA:BB:CC:DD:EE:01",
   "remoteNonce": "<16 byte casuali, hex>",
   "protocolVersion": 1
 }
@@ -274,7 +274,7 @@ Risposta `200`:
 {
   "deviceNonce": "<16 byte casuali, hex>",
   "channel": 6,
-  "macAdress": "14:33:5C:02:7B:A0",
+  "macAdress": "AA:BB:CC:DD:EE:FF",
   "protocolVersion": 1,
   "deviceColor": "#52A3BA"
 }
