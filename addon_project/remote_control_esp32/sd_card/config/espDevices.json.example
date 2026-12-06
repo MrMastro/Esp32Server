@@ -1,0 +1,10 @@
+[
+  {
+    "deviceName": "ESP32_Device",
+    "ip": "192.168.1.50",
+    "macAdress": "AA:BB:CC:DD:EE:FF",
+    "deviceColor": "#52A3BA",
+    "devicePassword": "esp32password",
+    "enable": true
+  }
+]

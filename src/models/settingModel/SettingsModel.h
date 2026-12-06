@@ -7,6 +7,8 @@
 #include <models/LedSettingsModel/LedSettingsModel.h>
 #include <models/LedEffectRequest/LedColorRequest.h>
 #include <models/JoystickSettingsModel/JoystickSettingsModel.h>
+#include "WifiNetworks.h"
+#include "DeviceColor.h"
 
 class SettingsModel
 {
@@ -15,6 +17,7 @@ public:
     {
         this->deviceName = other.deviceName;
         this->devicePassword = other.devicePassword;
+        this->deviceColor = other.deviceColor;
         this->communicationMode = other.communicationMode;
         this->debug = other.debug;
         this->initialEffect = other.initialEffect;
@@ -22,14 +25,17 @@ public:
         this->initialColors = other.initialColors;
         this->ssidAP = other.ssidAP;
         this->passwordAP = other.passwordAP;
-        this->ssidWIFI = other.ssidWIFI;
-        this->passwordWIFI = other.passwordWIFI;
+        this->wifiNetworks = other.wifiNetworks;
+        this->wifiNetworksError = other.wifiNetworksError;
         this->ledSettings = other.ledSettings;
         this->joystickSettings = other.joystickSettings;
+        this->otaUpload = other.otaUpload;
     };
 
     String deviceName;
     String devicePassword;
+    // colore del dispositivo, "#RRGGBB" (vedi DeviceColor.h): restituito da getInfoHello e dall'accoppiamento
+    String deviceColor = DEVICE_COLOR_DEFAULT;
     String communicationMode;
     boolean debug;
     String initialEffect;
@@ -37,10 +43,13 @@ public:
     std::vector<LedColorRequest> initialColors;
     String ssidAP;
     String passwordAP;
-    String ssidWIFI;
-    String passwordWIFI;
+    WifiNetworkList wifiNetworks; // in ordine di priorita'
+    String wifiNetworksError;     // errore nella lista letta da fromJson (per validateSettings), non salvato
     LedSettingsModel ledSettings;
     JoystickSettingsModel joystickSettings;
+    // true: abilita l'upload del firmware via WiFi (ArduinoOTA). Funziona solo nel firmware
+    // senza Bluetooth (env Esp32Com, min_spiffs.csv); nel firmware con Bluetooth viene ignorato
+    boolean otaUpload = false;
 
     String toJson() const
     {
@@ -48,6 +57,7 @@ public:
 
         doc["deviceName"] = deviceName;
         doc["devicePassword"] = devicePassword;
+        doc["deviceColor"] = deviceColor;
         doc["communicationMode"] = communicationMode;
         doc["debug"] = debug;
         doc["initialEffect"] = initialEffect;
@@ -64,13 +74,13 @@ public:
 
         doc["ssidAP"] = ssidAP;
         doc["passwordAP"] = passwordAP;
-        doc["ssidWIFI"] = ssidWIFI;
-        doc["passwordWIFI"] = passwordWIFI;
+        wifiNetworksToJson(wifiNetworks, doc["wifiNetworks"].to<JsonArray>());
+        doc["ota_upload"] = otaUpload;
 
         JsonObject ledSettingsJson = doc["ledSettings"].to<JsonObject>();
         ledSettings.toJson(ledSettingsJson);
 
-        JsonObject joystickSettingsJson = doc["joystickSetings"].to<JsonObject>();
+        JsonObject joystickSettingsJson = doc["joystickSettings"].to<JsonObject>();
         joystickSettings.toJson(joystickSettingsJson);
 
         String output;
@@ -93,6 +103,8 @@ public:
 
         deviceName = doc["deviceName"].as<String>();
         devicePassword = doc["devicePassword"].as<String>();
+        // assente nei vecchi file -> bianco; un valore non valido resta com'e' e lo rifiuta validateSettings
+        deviceColor = doc["deviceColor"] | DEVICE_COLOR_DEFAULT;
         communicationMode = doc["communicationMode"].as<String>();
         debug = doc["debug"];
         initialEffect = doc["initialEffect"].as<String>();
@@ -111,8 +123,13 @@ public:
 
         ssidAP = doc["ssidAP"].as<String>();
         passwordAP = doc["passwordAP"].as<String>();
-        ssidWIFI = doc["ssidWIFI"].as<String>();
-        passwordWIFI = doc["passwordWIFI"].as<String>();
+        wifiNetworks.clear();
+        bool found = wifiNetworksFromJson(doc.as<JsonVariantConst>(), wifiNetworks);
+        if (!doc["wifiNetworks"].isNull())
+            wifiNetworksError = wifiNetworksValidate(doc["wifiNetworks"]);
+        else
+            wifiNetworksError = found ? "" : "wifiNetworks mancante";
+        otaUpload = doc["ota_upload"] | false; // assente nei vecchi file -> false
 
         if (!ledSettings.fromJson(doc["ledSettings"].as<String>()))
         {
@@ -137,7 +154,8 @@ public:
         SettingsModel defaultSettings;
         defaultSettings.deviceName = "ESP32_Device";
         defaultSettings.devicePassword = "esp32password";
-        defaultSettings.communicationMode = "AP_MODE";
+        defaultSettings.deviceColor = DEVICE_COLOR_DEFAULT;
+        defaultSettings.communicationMode = "WIFI_MODE";
         defaultSettings.debug = false;
         defaultSettings.initialEffect = "NO_EFFECT";
         defaultSettings.initialDeltaT = 100;
@@ -146,9 +164,18 @@ public:
 
         defaultSettings.ssidAP = "ESP32_AP";
         defaultSettings.passwordAP = "ap_password";
-        defaultSettings.ssidWIFI = "Home_Network";
-        defaultSettings.passwordWIFI = "wifi_password";
+        WifiNetwork network;
+        network.ssid = "Home_Network";
+        network.password = "wifi_password";
+        defaultSettings.wifiNetworks.push_back(network);
         defaultSettings.ledSettings = LedSettingsModel::getDefault();
+        // joystick spento: su una scheda non configurata i pin analogici flottanti darebbero comandi casuali
+        defaultSettings.joystickSettings.enableJoystick = false;
+        defaultSettings.joystickSettings.pinSwitch = 32;
+        defaultSettings.joystickSettings.pinAnalogX = 34;
+        defaultSettings.joystickSettings.pinAnalogY = 35;
+        defaultSettings.joystickSettings.remoteControlWireless = false;
+        defaultSettings.otaUpload = false;
 
         return defaultSettings;
     }

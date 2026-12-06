@@ -1,6 +1,7 @@
 {
   "deviceName": "ESP32_Device",
   "devicePassword": "esp32password",
+  "deviceColor": "#FFFFFF",
   "communicationMode": "AP_MODE",
   "debug": true,
   "initialEffect": "NO_EFFECT",
@@ -8,8 +9,10 @@
   "initialColors": [{ "r": 0, "g": 0, "b": 0 }],
   "ssidAP": "ESP32_AP",
   "passwordAP": "ap_password",
-  "ssidWIFI": "Home_Network",
-  "passwordWIFI": "wifi_password",
+  "wifiNetworks": [
+    { "ssid": "Home_Network", "password": "wifi_password", "priority": 1 }
+  ],
+  "ota_upload": false,
   "ledSettings": {
     "enableStripWs2811Matrix": true,
     "numLedWs2811Matrix": 128,
@@ -25,6 +28,8 @@
     "enableJoystick": true,
     "pinSwitch": 32,
     "pinAnalogX": 34,
-    "pinAnalogY": 35
+    "pinAnalogY": 35,
+    "wirelessSessionTimeoutS": 30,
+    "remoteControlWireless": false
   }
 }

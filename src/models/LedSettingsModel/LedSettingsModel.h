@@ -3,6 +3,7 @@
 
 #include <Arduino.h>
 #include <ArduinoJson.h>
+#include "ColorCalibrationModel.h"
 
 class LedSettingsModel
 {
@@ -22,6 +23,12 @@ public:
     int pinLedDinRgb;
     int pinLedCinRgb;
 
+    //---- TARATURA COLORI (solo WS2811 / WS2811_MATRIX) -------
+    // Una per striscia: LED diversi hanno bisogno di valori diversi. Assente nel settings.json -> taratura
+    // neutra (limitatore spento, canali al 100%)
+    ColorCalibrationModel calibrationWs2811Matrix;
+    ColorCalibrationModel calibrationWs2811;
+
     // Serializzazione in JSON
     void toJson(JsonObject &json) const
     {
@@ -34,6 +41,8 @@ public:
         json["enableStripRgb"] = enableStripRgb;
         json["pinLedDinRgb"] = pinLedDinRgb;
         json["pinLedCinRgb"] = pinLedCinRgb;
+        calibrationWs2811Matrix.toJson(json["colorCalibrationWs2811Matrix"].to<JsonObject>());
+        calibrationWs2811.toJson(json["colorCalibrationWs2811"].to<JsonObject>());
     }
 
     // Deserializzazione da JSON
@@ -58,6 +67,12 @@ public:
         enableStripWs2811Matrix = doc["enableStripWs2811Matrix"];
         numLedWs2811Matrix = doc["numLedWs2811Matrix"];
         pinLedWs2811Matrix = doc["pinLedWs2811Matrix"];
+        // prima versione del limitatore: due campi piatti, comuni alle strisce (assenti -> spento)
+        ColorCalibrationModel legacy;
+        legacy.enableCurrentLimiter = doc["enableCurrentLimiter"] | false;
+        legacy.maxCurrentMa = doc["maxCurrentMa"] | (int)ColorCalibrationModel::DEFAULT_CURRENT_LIMIT_MA;
+        calibrationWs2811Matrix = ColorCalibrationModel::fromJson(doc["colorCalibrationWs2811Matrix"], legacy);
+        calibrationWs2811 = ColorCalibrationModel::fromJson(doc["colorCalibrationWs2811"], legacy);
         
         return true;
     }
@@ -75,6 +90,8 @@ public:
         defaultLedSettings.enableStripRgb = false;
         defaultLedSettings.pinLedDinRgb = 19;
         defaultLedSettings.pinLedCinRgb = 18;
+        defaultLedSettings.calibrationWs2811Matrix = ColorCalibrationModel();
+        defaultLedSettings.calibrationWs2811 = ColorCalibrationModel();
         return defaultLedSettings;
     }
 };

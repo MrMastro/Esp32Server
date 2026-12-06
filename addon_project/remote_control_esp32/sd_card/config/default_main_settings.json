@@ -1,0 +1,15 @@
+{
+  "mode": "remote_control",
+  "deviceName": "ESP32_Remote",
+  "devicePassword": "esp32password",
+  "deviceColor": "#FFFFFF",
+  "communicationMode": "AP_MODE",
+  "debug": true,
+  "ssidAP": "ESP32_Remote_AP",
+  "passwordAP": "ap_password",
+  "wifiNetworks": [
+    { "ssid": "Home_Network", "password": "wifi_password", "priority": 1 }
+  ],
+  "ota_upload": false,
+  "commandTransportMode": "ESP_NOW"
+}

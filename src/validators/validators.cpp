@@ -54,6 +54,12 @@ String validateSettings(const SettingsModel &s)
     return "Error: Device password cannot be empty.";
   }
 
+  // Colore del dispositivo: "#RRGGBB"
+  if (!deviceColorIsValid(s.deviceColor))
+  {
+    return "Error: deviceColor must be #RRGGBB.";
+  }
+
   // Verifica che il modo di comunicazione sia valido
   COMMUNICATION_MODE cm = communicationModeStringToEnum(s.communicationMode);
 
@@ -68,7 +74,8 @@ String validateSettings(const SettingsModel &s)
     return "Error: Initial effect cannot be empty.";
   }
 
-  if (!isPresentEffect(s.initialEffect))
+  // NO_EFFECT: nessun effetto iniziale
+  if (s.initialEffect != getStringByEffectLabel(LED_EFFECT_LABEL::NO_EFFECT) && !isPresentEffect(s.initialEffect))
   {
     return "Error: Initial effect is not allow";
   }
@@ -93,10 +100,10 @@ String validateSettings(const SettingsModel &s)
     return "Error: SSID and password for AP mode cannot be empty.";
   }
 
-  // Verifica che le credenziali della rete WIFI non siano vuote
-  if (s.ssidWIFI.isEmpty() || s.passwordWIFI.isEmpty())
+  // Verifica la lista delle reti WIFI (puo' essere vuota: in WIFI_MODE si passa subito in AP)
+  if (!s.wifiNetworksError.isEmpty())
   {
-    return "Error: SSID and password for WIFI mode cannot be empty.";
+    return "Error: " + s.wifiNetworksError;
   }
 
   // Se tutte le validazioni sono superate, restituisce una stringa vuota
@@ -156,7 +163,7 @@ String validateReboot(std::vector<String> params)
 bool isUnsignedLong(const String &str)
 {
   char *end;
-  unsigned long val = strtoul(str.c_str(), &end, 10);
+  strtoul(str.c_str(), &end, 10);
 
   // Se end non punta alla fine della stringa, ci sono caratteri non validi
   return *end == '\0';

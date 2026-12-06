@@ -35,7 +35,9 @@ boolean ServicesCollector::isPresentInMap(String name)
 
 boolean ServicesCollector::isBusyForServiceApi()
 {
-    return busy;
+    // Durante l'OTA sono tutti in pausa (LED, seriale, comandi ritardati, joystick). Non basta busy: lo accende e
+    // spegne chiunque, e una richiesta finita durante il caricamento farebbe ripartire i LED
+    return busy || MastroServer::isOtaInProgress();
 }
 
 void ServicesCollector::takeExclusiveExecution()

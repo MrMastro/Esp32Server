@@ -1,3 +1,15 @@
+# =====================================================================
+# .gitignore unico della repository Esp32Server
+# (progetto principale + tutti i progetti in addon_project/)
+# Non creare altri .gitignore nelle sottocartelle: aggiungere qui.
+# Eccezione: i progetti PlatformIO (es. addon_project/remote_control_esp32)
+# hanno un .gitignore generato in automatico dall'estensione VS Code
+# (lo ricrea ad ogni apertura se manca): si lascia, è innocuo.
+# =====================================================================
+
+# ---------------------------------------------------------------------
+# C/C++ - file compilati
+# ---------------------------------------------------------------------
 # Prerequisites
 *.d
 
@@ -30,20 +42,29 @@
 *.exe
 *.out
 *.app
+
+# ---------------------------------------------------------------------
+# PlatformIO / IDE (valgono per tutti i progetti, anche negli addon)
+# ---------------------------------------------------------------------
+.pio
+.cache
+.dummy
+# modello generato dall'estensione PlatformIO di VS Code accanto al .gitignore
+.gitignore.optional
 .vscode
-src/build
+compile_commands.json
 build
+.DS_Store
+
+# ---------------------------------------------------------------------
+# Progetto principale (root)
+# ---------------------------------------------------------------------
+src/build
 src/settingsBakup.h
 src/settings.h
-.pio
-
-#Custom
 /src/settings/*.h
 !/src/settings/settingsDefault.h
-web_app/mastro-led-control-cordova/mastroLed/.idea
-web_app/mastro-led-control/android
-web_app/mastro-led-control/ios
-web_app/mastro-led-control-cordova/.idea
+
 data/settings/mySettings.json
 data/settings/sereSettings.json
 data/settings/settings.json
@@ -53,3 +74,82 @@ data/settings/settings_hotspot.json
 data/settings/settings_wifi.json
 data/settings/effectPreset_sans.json
 data/settings/example/*.json
+
+# ---------------------------------------------------------------------
+# addon_project/web_app
+# ---------------------------------------------------------------------
+# dipendenze npm (ovunque)
+node_modules/
+
+# Web app (Cordova e Capacitor): chiavi di firma, pacchetti, log e file locali
+addon_project/web_app/**/*.jks
+addon_project/web_app/**/*.keystore
+addon_project/web_app/**/*.p12
+addon_project/web_app/**/*.apk
+addon_project/web_app/**/*.aab
+addon_project/web_app/**/*.log
+addon_project/web_app/**/*.tmp
+addon_project/web_app/**/*.temp
+addon_project/web_app/**/.env
+addon_project/web_app/**/.env.*
+addon_project/web_app/**/.continue/
+addon_project/web_app/**/Thumbs.db
+# password della firma di release
+addon_project/web_app/**/release-signing.properties
+addon_project/web_app/**/keystore.properties
+addon_project/web_app/mastro-led-control-cordova/build.json
+
+# Cordova (ex .gitignore locale di mastro-led-control-cordova)
+addon_project/web_app/mastro-led-control-cordova/.idea
+addon_project/web_app/mastro-led-control-cordova/plugins/
+addon_project/web_app/mastro-led-control-cordova/platforms/
+
+# Capacitor (Vue): output generati e file locali
+addon_project/web_app/mastro-led-control-capacitor/dist/
+addon_project/web_app/mastro-led-control-capacitor/release/
+# di .vscode si versiona solo la configurazione di debug
+!addon_project/web_app/mastro-led-control-capacitor/.vscode/
+addon_project/web_app/mastro-led-control-capacitor/.vscode/*
+!addon_project/web_app/mastro-led-control-capacitor/.vscode/launch.json
+!addon_project/web_app/mastro-led-control-capacitor/.vscode/tasks.json
+addon_project/web_app/mastro-led-control-capacitor/.vite/
+addon_project/web_app/mastro-led-control-capacitor/*.tsbuildinfo
+addon_project/web_app/mastro-led-control-capacitor/.idea/
+# android/ si versiona (manifest e codice nativo), tranne file generati o locali
+addon_project/web_app/mastro-led-control-capacitor/android/.gradle/
+addon_project/web_app/mastro-led-control-capacitor/android/.idea/
+addon_project/web_app/mastro-led-control-capacitor/android/.kotlin/
+addon_project/web_app/mastro-led-control-capacitor/android/local.properties
+addon_project/web_app/mastro-led-control-capacitor/android/captures/
+addon_project/web_app/mastro-led-control-capacitor/android/.cxx/
+addon_project/web_app/mastro-led-control-capacitor/android/capacitor-cordova-android-plugins/
+addon_project/web_app/mastro-led-control-capacitor/android/app/src/main/assets/public/
+addon_project/web_app/mastro-led-control-capacitor/android/app/src/main/assets/capacitor.config.json
+addon_project/web_app/mastro-led-control-capacitor/android/app/src/main/assets/capacitor.plugins.json
+addon_project/web_app/mastro-led-control-capacitor/android/app/src/main/res/xml/config.xml
+
+# ---------------------------------------------------------------------
+# addon_project/remote_control_esp32
+# ---------------------------------------------------------------------
+# (.pio e .vscode sono già coperti dalle regole generali sopra)
+
+# Configurazioni della microSD: contengono dati sensibili (password WiFi/AP/OTA)
+# e ogni PC ha le sue. Si versionano solo il modello e la config del joystick.
+# Sulla SD il firmware legge sempre /config/main_settings.json:
+# copiare default_main_settings.json -> main_settings.json e personalizzarlo.
+addon_project/remote_control_esp32/sd_card/config/*
+!addon_project/remote_control_esp32/sd_card/config/default_main_settings.json
+!addon_project/remote_control_esp32/sd_card/config/joystick.json
+!addon_project/remote_control_esp32/sd_card/config/wireless.json
+# Modello di espDevices.json (quello vero contiene IP, MAC e password: non versionato)
+!addon_project/remote_control_esp32/sd_card/config/espDevices.json.example
+
+# IP e password OTA personali (modello: ota_local.ini.example)
+addon_project/remote_control_esp32/ota_local.ini
+ota_local.ini
+
+# ---------------------------------------------------------------------
+# docs
+# ---------------------------------------------------------------------
+# Dati di questo PC: schede, IP, MAC, COM, backup (modello: docs/local.example/)
+docs/local/

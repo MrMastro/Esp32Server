@@ -3,6 +3,10 @@
 
 #include <Arduino.h>
 #include <ArduinoJson.h>
+#include <models/settingModel/DeviceColor.h>
+
+// Ruolo dichiarato da getInfoHello (il telecomando risponde "MastroRemote")
+#define ROLE_MASTRO_DEVICE "MastroDevice"
 
 class InfoEsp32Model
 {
@@ -10,6 +14,8 @@ public:
     String deviceName;
     String ip;
     String macAdress;
+    String role = ROLE_MASTRO_DEVICE;
+    String deviceColor = DEVICE_COLOR_DEFAULT; // colore del dispositivo che risponde (vedi DeviceColor.h)
 
     String toJson() const
     {
@@ -18,6 +24,8 @@ public:
         doc["deviceName"] = deviceName;
         doc["ip"] = ip;
         doc["macAdress"] = macAdress;
+        doc["role"] = role;
+        doc["deviceColor"] = deviceColor;
 
         String output;
 
@@ -43,6 +51,8 @@ public:
         deviceName = doc["deviceName"].as<String>();
         ip = doc["ip"].as<String>();
         macAdress = doc["macAdress"].as<String>();
+        role = doc["role"] | ROLE_MASTRO_DEVICE; // assente nei firmware più vecchi
+        deviceColor = deviceColorNormalize(doc["deviceColor"] | ""); // assente nei firmware più vecchi: bianco
 
         return true;
     }

@@ -2,7 +2,9 @@
 #define Main_H
 #include <Arduino.h>
 #include <NeoPixelBus.h>
+#ifndef EXCLUDE_BLUETOOTH
 #include <BluetoothSerial.h>
+#endif
 
 #include "models/LedPresetModel/LedPresetModelList.h"
 
@@ -21,6 +23,9 @@
 #include "services/ServiceImplementations/SerialService.h"
 
 #include "routes/Routes.h"
+#include "wireless/WirelessReceiver.h"
+#include "fileMode/FileMode.h"
+#include "welcome/WelcomeMode.h"
 
 void setup_communication(SettingsModel sm);
 void initServices(HardwareSerial* serialPointer);
@@ -30,9 +35,12 @@ void infoWebServer();
 void apiServerTask(void *pvParameters);
 void ledTask(void *pvParameters);
 void webOtaServerTask(void *pvParameters);
+#ifndef EXCLUDE_BLUETOOTH
 void serialBtTask(void *pvParameters);
+#endif
 void serialCableTask(void *pvParameters);
 void commandDelayedTask(void *pvParameters);
+void remoteControlWirelessTask(void *pvParameters);
 
 void test();
 void recvMsgBySerial(String data);

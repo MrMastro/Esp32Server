@@ -2,7 +2,55 @@
 #include <ArduinoOTA.h>
 
 MastroServer mastroServer;
+
+// Stato OTA (statico: mastroServer viene ricreato per copia in setup_communication)
+static std::function<void()> otaStartHook = nullptr;
+static std::function<void()> otaStopHook = nullptr;
+static volatile bool otaInProgress = false;
+static bool otaPrevWifiSleep = true;
+
+void MastroServer::setOtaHooks(std::function<void()> onStart, std::function<void()> onStop)
+{
+    otaStartHook = onStart;
+    otaStopHook = onStop;
+}
+
+bool MastroServer::isOtaInProgress()
+{
+    return otaInProgress;
+}
+
+// Durante l'OTA il server risponde 503 a tutto, senza arrivare ai controller (comandi, effetti, accoppiamento).
+// Va aggiunto prima di ogni altro handler: vince il primo che accetta la richiesta.
+class OtaGuardHandler : public AsyncWebHandler
+{
+public:
+    bool canHandle(AsyncWebServerRequest *request) override { return otaInProgress; }
+    void handleRequest(AsyncWebServerRequest *request) override
+    {
+        request->send(503, "application/json", "{\"status\":\"error\",\"message\":\"aggiornamento OTA in corso\"}");
+    }
+};
 // DNSServer dnsServer;
+
+// Nome di rete (hostname DHCP, quello che mostrano router e antivirus) dal deviceName, come fa il MastroRemote.
+// Ammessi solo lettere, cifre e '-': gli altri caratteri diventano '-' ("Mastro Device_1" -> "Mastro-Device-1").
+// Senza, il core usa "esp32-" + parte del MAC.
+static String networkHostnameFromDeviceName(const String &deviceName)
+{
+    String name;
+    for (size_t i = 0; i < deviceName.length() && name.length() < 32; i++)
+    {
+        char c = deviceName[i];
+        if (isalnum((unsigned char)c))
+            name += c;
+        else if (name.length() > 0 && !name.endsWith("-"))
+            name += '-';
+    }
+    while (name.endsWith("-"))
+        name.remove(name.length() - 1);
+    return name.length() > 0 ? name : String("MastroDevice");
+}
 
 MastroServer::MastroServer()
 {
@@ -18,7 +66,7 @@ MastroServer::MastroServer()
 // mode:
 // Ap= access point
 // WIFI = wirless connect to your wifi
-MastroServer::MastroServer(AsyncWebServer *webServer, String mode, String ssid, String passwordWiFi, String ssidAP, String passwordAP, String deviceName, String devicePassword, boolean debugMode, int ledPin)
+MastroServer::MastroServer(AsyncWebServer *webServer, String mode, const WifiNetworkList &wifiNetworks, String ssidAP, String passwordAP, String deviceName, String devicePassword, boolean debugMode, int ledPin)
 {
     MastroServer();
     pointWebServer = webServer;
@@ -45,12 +93,18 @@ MastroServer::MastroServer(AsyncWebServer *webServer, String mode, String ssid, 
 
     if (mode != "AP")
     {
-        boolean successWifi = initWIFI(ssid, passwordWiFi);
+        boolean successWifi = initWIFI(wifiNetworks);
         if (!successWifi)
         {
             logInfo("\n");
-            logInfoln("10 Seconds have elapsed, time out. Connecting in Access point mode");
+            logInfoln("No WiFi network available. Connecting in Access point mode");
             initAP(ssidAP, passwordAP);
+            // in AP resta il tentativo sulla rete principale: se torna, il dispositivo e' raggiungibile anche da li'
+            if (!wifiNetworks.empty())
+            {
+                const WifiNetwork &first = wifiNetworks.front();
+                WiFi.begin(first.ssid.c_str(), first.password.length() > 0 ? first.password.c_str() : nullptr);
+            }
         }
     }
     else
@@ -59,11 +113,9 @@ MastroServer::MastroServer(AsyncWebServer *webServer, String mode, String ssid, 
     }
     delay(200);
 
-    // init ota
-    initOta(deviceName, devicePassword);
-
     //init default route
     logInfoln("Set Route");
+    webServer->addHandler(new OtaGuardHandler());
     setRoutes();
     //beginListFiles("/www");
 
@@ -74,28 +126,30 @@ MastroServer::MastroServer(AsyncWebServer *webServer, String mode, String ssid, 
     serverActive = true;
 }
 
-boolean MastroServer::initWIFI(String &ssid, String &passwordWiFi)
+boolean MastroServer::initWIFI(const WifiNetworkList &wifiNetworks)
 {
     logInfoln("init WIFI mode");
-    logInfoln("Try to connected to ");
-    logInfoln(ssid);
 
+    WiFi.persistent(false); // piu' reti: senza, ogni tentativo riscriverebbe la flash
+    // prima della connessione: il nome va al router nella richiesta DHCP
+    WiFi.setHostname(networkHostnameFromDeviceName(deviceName).c_str());
     WiFi.mode(WIFI_STA);
     wifiCommunicationMode = "WIFI_STA";
-    WiFi.begin(ssid, passwordWiFi);
 
-    // Wait for connection
-    for (int i = 0; (WiFi.status() != WL_CONNECTED); i++)
-    {
-        delay(WAITING_CONNECTION_TIME_MS);
-        logInfo(".");
-        activeIndicatorLed(true, true);
-        if (i == 10)
+    int connected = wifiNetworksConnect(
+        wifiNetworks,
+        [&](size_t i)
+        { logInfoln("Try to connected to " + wifiNetworks[i].ssid + " (priority " + String(wifiNetworks[i].priority) + ")"); },
+        [&]()
         {
-            // Fail
-            return false;
-        }
+            logInfo(".");
+            activeIndicatorLed(true, true);
+        });
+    if (connected < 0)
+    {
+        return false;
     }
+    logInfoln("Connected to " + wifiNetworks[connected].ssid);
 
     // Success
     logInfoln("IP address: ");
@@ -108,8 +162,10 @@ boolean MastroServer::initWIFI(String &ssid, String &passwordWiFi)
 void MastroServer::initAP(String ssid, String password)
 {
     logInfoln("init AP mode");
+    WiFi.setHostname(networkHostnameFromDeviceName(deviceName).c_str()); // per il tentativo sulla rete principale
     WiFi.mode(WIFI_AP_STA);
     wifiCommunicationMode = "WIFI_AP_STA";
+    WiFi.softAPsetHostname(networkHostnameFromDeviceName(deviceName).c_str());
     WiFi.softAP(ssid, password);
     // dnsServer.start(53, "*", WiFi.softAPIP());
     //  Print the AP IP address to the serial monitor
@@ -296,7 +352,6 @@ void MastroServer::setRouteSystem(String path, String resource)
     {
         String pathNotModified = resourcePath;
         int index = resource.lastIndexOf(".html");
-        int length = resource.length();
         resource = resource.substring(0, index);
         apiPath = path + "/" + resource;
         pointWebServer->on(pathNotModified.c_str(), HTTP_GET, [apiPath](AsyncWebServerRequest *request)
@@ -343,6 +398,14 @@ void MastroServer::initOta(String deviceName, String devicePassword)
     ArduinoOTA
         .onStart([]()
                  {
+      otaInProgress = true;
+      // Modem sleep spento durante l'OTA: con il sleep attivo la radio si sveglia
+      // solo ai beacon (~100 ms) e il trasferimento TCP diventa lentissimo / va in timeout
+      otaPrevWifiSleep = WiFi.getSleep();
+      // prima si ferma chi usa la radio (ESP-NOW), che altrimenti potrebbe rimettere il modem sleep
+      if (otaStartHook) otaStartHook();
+      WiFi.setSleep(false);
+
       String type;
       if (ArduinoOTA.getCommand() == U_FLASH)
         type = "sketch";
@@ -352,11 +415,23 @@ void MastroServer::initOta(String deviceName, String devicePassword)
       // NOTE: if updating SPIFFS this would be the place to unmount SPIFFS using SPIFFS.end()
       Serial.println("Start updating " + type); })
         .onEnd([]()
-               { Serial.println("\nEnd"); })
+               { Serial.println("\nOTA end, rebooting"); })
         .onProgress([](unsigned int progress, unsigned int total)
-                    { Serial.printf("Progress: %u%%\r", (progress / (total / 100))); })
+                    {
+      // stampa solo ogni 10%: la seriale a ogni blocco rallentava il trasferimento
+      static unsigned int lastStep = 101;
+      unsigned int pct = total ? (unsigned int)((uint64_t)progress * 100 / total) : 0;
+      unsigned int step = pct / 10;
+      if (step != lastStep) { lastStep = step; Serial.printf("OTA progress: %u%%\n", step * 10); } })
         .onError([](ota_error_t error)
                  {
+      // errore prima dell'inizio (password, spazio): niente e' stato messo in pausa, niente da ripristinare
+      if (otaInProgress)
+      {
+        WiFi.setSleep(otaPrevWifiSleep);
+        if (otaStopHook) otaStopHook();
+        otaInProgress = false;
+      }
       Serial.printf("Error[%u]: ", error);
       if (error == OTA_AUTH_ERROR) Serial.println("Auth Failed");
       else if (error == OTA_BEGIN_ERROR) Serial.println("Begin Failed");
@@ -398,6 +473,12 @@ void MastroServer::setCustomApi(const char *uri, WebRequestMethodComposite metho
 {
     delay(50);
     pointWebServer->on(uri, method, [](AsyncWebServerRequest *request) {}).onBody(onRequest);
+}
+
+void MastroServer::setCustomApi(const char *uri, WebRequestMethodComposite method, ArRequestHandlerFunction onRequest, ArBodyHandlerFunction onBody)
+{
+    delay(50);
+    pointWebServer->on(uri, method, onRequest, nullptr, onBody);
 }
 
 String processor(const String &var)
