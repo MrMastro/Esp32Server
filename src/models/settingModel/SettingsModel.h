@@ -155,7 +155,7 @@ public:
         defaultSettings.deviceName = "ESP32_Device";
         defaultSettings.devicePassword = "esp32password";
         defaultSettings.deviceColor = DEVICE_COLOR_DEFAULT;
-        defaultSettings.communicationMode = "AP_MODE";
+        defaultSettings.communicationMode = "WIFI_MODE";
         defaultSettings.debug = false;
         defaultSettings.initialEffect = "NO_EFFECT";
         defaultSettings.initialDeltaT = 100;
