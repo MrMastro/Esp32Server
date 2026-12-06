@@ -109,13 +109,20 @@ boolean SettingService::changeSetting(String key, String value)
 
 void SettingService::loadSettings(String path)
 {
-    // Initialize SPIFFS
-    if (!LittleFS.begin())
+    // Monta LittleFS. Su una scheda nuova (o dopo un cambio di tabella partizioni) la partizione non contiene
+    // un file system valido: la si formatta, così si crea settings.json con le impostazioni di default e il
+    // dispositivo resta configurabile (hotspot + app, procedura di benvenuto o caricamento impostazioni).
+    if (!LittleFS.begin(false))
     {
-        serialService->logWarning("An Error has occurred while mounting SPIFFS (read file in rom)", getNameService(), "loadSettings(String path)");
-        serialService->logWarning("Try go into /update elegant ota set ota mode littleFs / SPIFFS and upload FileSystem image (littlefs.bin)", getNameService(), "loadSettings(String path)");
-        isOperative = false;
-        return;
+        serialService->logWarning("LittleFS non montabile (scheda nuova o file system assente): formatto la partizione", getNameService(), "loadSettings(String path)");
+        if (!LittleFS.begin(true))
+        {
+            // Nemmeno formattando: si parte comunque con le impostazioni di default, solo in memoria
+            serialService->logWarning("Formattazione LittleFS fallita: impostazioni di default solo in memoria (non salvabili)", getNameService(), "loadSettings(String path)");
+            settings->fromJson(SettingsModel::getDefault().toJson());
+            isOperative = true;
+            return;
+        }
     }
 
     String fileContent = "";

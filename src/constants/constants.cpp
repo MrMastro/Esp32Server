@@ -47,4 +47,3 @@ StatusInfo getStatusInfoByHttpCode(HTTP_CODE code)
 //     // Return a special value or throw an exception if the string is not found
 //     return LED_EFFECT_LABEL::UKNOWN_EFFECT;
 // }
-

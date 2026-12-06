@@ -169,6 +169,12 @@ public:
         network.password = "wifi_password";
         defaultSettings.wifiNetworks.push_back(network);
         defaultSettings.ledSettings = LedSettingsModel::getDefault();
+        // joystick spento: su una scheda non configurata i pin analogici flottanti darebbero comandi casuali
+        defaultSettings.joystickSettings.enableJoystick = false;
+        defaultSettings.joystickSettings.pinSwitch = 32;
+        defaultSettings.joystickSettings.pinAnalogX = 34;
+        defaultSettings.joystickSettings.pinAnalogY = 35;
+        defaultSettings.joystickSettings.remoteControlWireless = false;
         defaultSettings.otaUpload = false;
 
         return defaultSettings;

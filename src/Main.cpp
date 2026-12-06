@@ -174,8 +174,17 @@ void initServices(HardwareSerial *serialPointer)
   serialService.setSettings(&s);
   
   //Load effect presets
+  // (assenti su una scheda nuova senza immagine LittleFS: si crea il file con la lista vuota, i preset si
+  // aggiungono dall'app)
+  if (!fileManagerService.fileExists(PRESETS_EFFECT_FILE_LOCATION_PATH))
+  {
+    serialService.logWarning("effectPreset.json non trovato: creo la lista dei preset vuota", "MAIN", "initServices");
+    String emptyPresets = "[]";
+    fileManagerService.writeFile(PRESETS_EFFECT_FILE_LOCATION_PATH, emptyPresets, true);
+  }
   String dataLedPreset = fileManagerService.getFileData(PRESETS_EFFECT_FILE_LOCATION_PATH);
-  ledPresets.fromJson(dataLedPreset);
+  if (!dataLedPreset.isEmpty())
+    ledPresets.fromJson(dataLedPreset);
   settingService.setPresets(&ledPresets);
 
   // init LedService

@@ -65,7 +65,9 @@ del telecomando, oppure il comando seriale `info_ip`).
 
 `data/` contiene `settings/` (impostazioni e preset) e `www/`. Il firmware legge `/settings/settings.json` e
 `/settings/effectPreset.json`; se `settings.json` manca o non è valido lo ricrea con i default
-(`SettingsModel::getDefault()`: AP_MODE, rete `ESP32_AP` / `ap_password`, password `esp32password`).
+(`SettingsModel::getDefault()`: AP_MODE, rete `ESP32_AP` / `ap_password`, password `esp32password`). Se LittleFS
+non si monta (partizione vuota o corrotta, cambio di tabella partizioni) `SettingService::loadSettings` la formatta;
+se fallisce anche la formattazione usa i default solo in memoria.
 
 ```powershell
 pio run -e Esp32Com -t uploadfs

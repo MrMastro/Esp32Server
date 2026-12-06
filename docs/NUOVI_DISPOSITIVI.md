@@ -5,7 +5,9 @@
 1. **Primo caricamento via USB** (l'OTA funziona solo con un firmware che lo contiene già):
    `pio run -e Esp32Com -t upload --upload-port COMx`. Se non entra in download: BOOT + EN.
 2. Al primo avvio la scheda crea `settings.json` con i default: AP_MODE, rete `ESP32_AP` / `ap_password`,
-   `deviceName` `ESP32_Device`, password `esp32password`, `ota_upload` false.
+   `deviceName` `ESP32_Device`, password `esp32password`, `ota_upload` false, LED e joystick spenti. Se la
+   partizione LittleFS non contiene un file system (scheda nuova senza `uploadfs`) il firmware la formatta da solo;
+   i preset degli effetti partono vuoti.
 3. Configurazione, a scelta:
    - **App Android → "Configura dispositivo via USB"** (procedura di benvenuto, cavo OTG): "Prima configurazione"
      chiede solo le reti WiFi, poi l'app verifica di raggiungere la scheda in rete e la aggiunge ai dispositivi;
